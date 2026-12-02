@@ -1,6 +1,6 @@
 /**
  * Configuración del estudio: valores por defecto y normalización.
- * Movido sin cambios desde src/store/inMemoryStore.ts (P3) para que lo usen el repositorio
+ * Movido sin cambios desde el antiguo store en memoria (P3; el store se borró en P7) para que lo usen el repositorio
  * de PostgreSQL y, hasta P7, el store en memoria.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- código heredado, se tipa en una tarea aparte */

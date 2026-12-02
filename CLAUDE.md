@@ -61,7 +61,7 @@ Estructura de rutas:
 Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviado en el body para móvil.
 
 ## Backend: arquitectura actual
-`routes → controllers → services → repositories → store`. Todo montado en `src/app.ts` bajo `/api/v1`.
+`routes → controllers → services → repositories → Prisma (PostgreSQL)`. Todo montado en `src/app.ts` bajo `/api/v1`.
 
 - **Ya en PostgreSQL (P2):** usuarias, refresh tokens, códigos de recuperación y ficha técnica (repositorios con `getPrisma()` y mapeo en `src/db/mappers.ts`). Los mapas de usuarias del store en memoria quedan sin uso hasta P7.
 - **Ya en PostgreSQL (P3):** catálogo (`catalog.repo.ts`, ahora **async**) y configuración del estudio (`studioConfig.repo.ts`).
@@ -98,8 +98,9 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
   - **Rango:** `from`/`to` son días de America/Guayaquil (sin horario de verano): `[localDayStartUtc(from), localDayStartUtc(to + 1 día))`. Cada cita cuenta por su `start_at`. Sin parámetros = mes en curso hasta hoy. Máximo 366 días; fechas inválidas, `from > to`, uno solo o parámetro repetido → 422.
   - Una sola consulta `groupBy(status)`: Postgres suma cada estado en `numeric` y el servicio junta CONFIRMED + COMPLETED con `Prisma.Decimal`. Recién al final se pasa a `number`, redondeado a 2 decimales.
   - **App:** pestaña "Resumen" (`(manicurist)/(tabs)/reports.tsx`, solo ADMIN con `href: isAdmin ? undefined : null`), por mes con navegación ‹ ›. Muestra los dos montos por separado y las citas por estado.
-- **Store en memoria (sin uso para datos desde P4; se borra en P7):** `src/store/inMemoryStore.ts` guardaba todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
-- El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
+- **P7: store en memoria eliminado.** Se borraron `src/store/inMemoryStore.ts` y `persistence.ts`, más `DATA_DIR` y `PERSISTENCE_ENABLED` (en `env.ts` y `.env.example`). Todo dato vive en Postgres; las semillas (`seedAll`) crean usuarias, catálogo y configuración. Comprobado con el servidor compilado (`node dist/index.js`): registro, reserva, aprobación, "Mis citas" y reporte sin escribir nada en `data/`. El `apps/api/data/store.json` local (de noviembre, ignorado por git) quedó sin tocar; no se importa (decisión c).
+  - `tsc` no limpia `dist/`: tras borrar un archivo de `src`, su `.js` viejo queda en `dist/` hasta borrarlo a mano (en Render el build parte de cero).
+  - **Despliegue con Supabase:** guía paso a paso en `docs/DEPLOYMENT.md` (secciones 2 y 3). Build en Render: `npm ci --include=dev && npm run build && npm run db:deploy` (`prisma` y `typescript` son devDependencies y `NODE_ENV=production` las omitiría). **No probado aún contra un proyecto Supabase real.**
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
 - **Comprobantes:** llegan como `voucherData` (o `voucherUrl` con un data URI) en `POST /appointments` o `POST /appointments/:id/voucher`, y van a Storage (ver P5). OCR en `src/utils/voucherOcr.ts`.
 - **Jobs (`src/jobs/scheduler.ts`):** cron cada minuto → `expirePendingAppointments()` + recordatorio por correo 55–65 min antes; `setInterval` cada 5 min → recordatorios WhatsApp 1h (`reminder.service.ts`, idempotente).
@@ -131,7 +132,7 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 
 ## Pendiente
 ### Módulo 5
-- Reemplazar el store en memoria/JSON por **Prisma + PostgreSQL (Supabase)**, sin cambiar los contratos de `/api/v1`.
+- ~~Reemplazar el store en memoria/JSON por Prisma + PostgreSQL~~ → hecho (P1–P4, P7). Falta solo crear el proyecto Supabase real y desplegar (guía en `docs/DEPLOYMENT.md`).
 - Subida de fotos de comprobantes del depósito ($5.00) a **Supabase Storage** (bucket privado); guardar solo la ruta en la BD.
 - Resumen básico de ingresos y citas para la Administradora (el DERCAS define `GET /reports/cash?from=&to=`).
 
@@ -167,8 +168,8 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - Comprobantes huérfanos: si falla el borrado de compensación, solo queda un log (`[vouchers] no se pudo borrar…`); no hay limpieza periódica.
 - **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
 - `apps/mobile/` todavía **no está en git** (untracked).
-- Estado de las pruebas tras P6 (2026-12-02): `npm test` da 122/122 (~93 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
-- `npm run lint` (tras P6): 1 error que ya existía, en `voucherOcr.ts` (`holder` sin usar). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
+- Estado de las pruebas tras P7 (2026-12-02): `npm test` da 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+- `npm run lint` (tras P7): limpio. En P7 se borró la variable `holder` sin usar de `voucherOcr.ts` (era el único error). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - `npx expo lint` en mobile (tras P6): 45 problemas que ya existían (15 errores, 30 advertencias; p. ej. `import/namespace` en `appointmentNotifications.ts`). P6 no agregó ninguno.
 - Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
 

@@ -2,7 +2,7 @@
  * Cliente Prisma único para la API (Prisma 7 + adaptador node-postgres).
  *
  * - Se crea de forma perezosa: importar este módulo no abre conexiones ni exige DATABASE_URL,
- *   así los módulos que aún usan el store en memoria siguen funcionando durante la migración (P2–P4).
+ *   así los scripts y pruebas que no tocan la BD no necesitan DATABASE_URL.
  * - Supabase: DATABASE_URL debe ser la cadena del pooler (puerto 6543) en producción.
  *   Las migraciones usan DIRECT_URL (ver prisma.config.ts).
  * - Nunca registrar la cadena de conexión (contiene la contraseña).

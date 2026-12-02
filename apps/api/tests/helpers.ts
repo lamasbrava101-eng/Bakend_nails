@@ -7,7 +7,6 @@
  */
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { resetStore } from '../src/store/inMemoryStore.js';
 import { getPrisma } from '../src/db/prisma.js';
 import { seedAll } from '../src/db/seed.js';
 import { LocalVoucherStorage, setVoucherStorage } from '../src/storage/voucherStorage.js';
@@ -29,7 +28,7 @@ export const FAKE_VOUCHER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAA
 /**
  * Deja los datos en el estado sembrado:
  *  - PostgreSQL (nailstudio_test): TRUNCATE de todas las tablas + semillas.
- *  - Store en memoria: ya no guarda datos de negocio (desde P4); se reinicia hasta borrarlo en P7.
+ *  - Comprobantes: un LocalVoucherStorage en memoria nuevo (nunca Supabase real).
  */
 export async function resetData(): Promise<void> {
   const db = getPrisma();
@@ -51,7 +50,6 @@ export async function resetData(): Promise<void> {
       END IF;
     END $$;`;
   await seedAll();
-  resetStore();
   // Comprobantes en memoria, vacíos en cada prueba (nunca Supabase real)
   setVoucherStorage(new LocalVoucherStorage());
 }

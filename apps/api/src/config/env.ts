@@ -29,11 +29,6 @@ export const env = {
   cookieSameSite: (process.env.COOKIE_SAME_SITE ?? 'lax') as 'lax' | 'strict' | 'none',
   cookieDomain: process.env.COOKIE_DOMAIN || undefined,
   trustProxy: parseBool(process.env.TRUST_PROXY),
-  dataDir: process.env.DATA_DIR ?? './data',
-  persistenceEnabled:
-    process.env.PERSISTENCE_ENABLED === 'false'
-      ? false
-      : process.env.NODE_ENV !== 'test' && !process.env.VITEST,
 };
 function clampInt(v: string | undefined, fallback: number, min: number, max: number): number {
   const n = Number(v);

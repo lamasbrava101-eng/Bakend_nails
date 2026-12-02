@@ -64,7 +64,6 @@ function nameMatches(textNorm: string, holder: string): boolean {
 }
 
 function accountMatches(text: string, textNorm: string, acc: BankAccountRecord, studio: StudioConfigRecord): boolean {
-  const holder = acc.accountHolder || studio.recipientIdNumber ? acc.accountHolder : '';
   const candidates: string[] = [];
   if (acc.accountHolder) candidates.push(acc.accountHolder);
   // consider studio-level holder info as fallback identifiers
