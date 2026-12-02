@@ -20,7 +20,10 @@ export interface AppointmentRecord {
   durationMin: number;
   priceTotal: number;
   status: AppointmentStatus;
+  /** URL firmada de corta duración (P5); caduca en minutos, no se guarda. */
   voucherUrl: string | null;
+  /** Token de reserva: solo viene en la respuesta de POST /appointments (P5). */
+  accessToken?: string;
   voucherUploadedAt: string | null;
   remindedAt: string | null;
   createdAt: string;

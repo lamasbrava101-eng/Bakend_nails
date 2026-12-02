@@ -10,6 +10,7 @@ import { createApp } from '../src/app.js';
 import { resetStore } from '../src/store/inMemoryStore.js';
 import { getPrisma } from '../src/db/prisma.js';
 import { seedAll } from '../src/db/seed.js';
+import { LocalVoucherStorage, setVoucherStorage } from '../src/storage/voucherStorage.js';
 import { toStudyDate } from '../src/utils/time.js';
 
 export const app = createApp();
@@ -51,6 +52,8 @@ export async function resetData(): Promise<void> {
     END $$;`;
   await seedAll();
   resetStore();
+  // Comprobantes en memoria, vacíos en cada prueba (nunca Supabase real)
+  setVoucherStorage(new LocalVoucherStorage());
 }
 
 export function bearer(token: string): Record<string, string> {
@@ -144,14 +147,18 @@ export function bookingBody(startAt: string, fixture: CatalogFixture, extra: Rec
   };
 }
 
-/** Reserva el primer turno libre de `date` (como lo hace la app: con comprobante adjunto). */
-export async function book(date: string, extra: Record<string, unknown> = {}) {
+/**
+ * Reserva el primer turno libre de `date` (como lo hace la app: con comprobante adjunto).
+ * `as`: sesión con la que reserva (P5: mandar `clientId` exige la sesión de esa clienta, como hace la app móvil).
+ */
+export async function book(date: string, extra: Record<string, unknown> = {}, as?: Session) {
   const fixture = await catalogFixture();
   const day = await availability(date);
   const block = day.blocks.find((b) => b.available);
   if (!block) throw new Error(`sin turnos libres el ${date}`);
   const res = await request(app)
     .post(`${API}/appointments`)
+    .set(as ? bearer(as.token) : {})
     .send(bookingBody(block.startAt, fixture, { voucherData: FAKE_VOUCHER, ...extra }));
   return { res, block, fixture };
 }
@@ -179,4 +186,14 @@ export function expectAppointmentShape(a: Record<string, unknown>, expect: typeo
   );
   expect(a).toHaveProperty('voucherUrl');
   expect(a).toHaveProperty('voucherUploadedAt');
+}
+
+/**
+ * P5 (RN-01): header con el token de reserva que devuelve POST /appointments.
+ * Es lo que guarda la app para que una clienta sin sesión vea su cita y suba su comprobante.
+ */
+export function withToken(created: { body: { data: { accessToken?: string } } }): Record<string, string> {
+  const token = created.body.data.accessToken;
+  if (!token) throw new Error('la reserva no devolvió accessToken');
+  return { 'X-Appointment-Token': token };
 }

@@ -10,7 +10,8 @@ export type ErrorCode =
   | 'INVALID_STATUS_TRANSITION'
   | 'CANCEL_NOT_ALLOWED'
   | 'INSUFFICIENT_STOCK'
-  | 'VOUCHER_NOT_FOUND';
+  | 'VOUCHER_NOT_FOUND'
+  | 'STORAGE_UNAVAILABLE';
 
 export class AppError extends Error {
   public readonly code: ErrorCode;

@@ -150,7 +150,8 @@ export function BookingModal({
       if (voucherData) {
         const vRes = await apiFetch(`/appointments/${appt.id}/voucher`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // P5: token de reserva; sin él, una invitada (sin sesión) recibiría 404
+          headers: { 'Content-Type': 'application/json', ...(appt.accessToken ? { 'X-Appointment-Token': appt.accessToken } : {}) },
           body: JSON.stringify({ voucherData }),
         });
         if (vRes.ok) {

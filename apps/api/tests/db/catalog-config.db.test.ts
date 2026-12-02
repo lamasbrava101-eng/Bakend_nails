@@ -69,7 +69,7 @@ describe('P3: catálogo en PostgreSQL', () => {
     const admin = await loginAdmin();
     const client = await registerClient('hist@test.com');
     const fixture = await catalogFixture();
-    const booked = await book(futureWorkingDate(), { clientId: client.user.id });
+    const booked = await book(futureWorkingDate(), { clientId: client.user.id }, client);
     expect(booked.res.status).toBe(201);
 
     const del = await request(app).delete(`${API}/catalog/services/${fixture.serviceId}`).set(bearer(admin.token));
@@ -97,7 +97,7 @@ describe('P3: catálogo en PostgreSQL', () => {
     const admin = await loginAdmin();
     const client = await registerClient('efecto@test.com');
     const fixture = await catalogFixture();
-    await book(futureWorkingDate(), { clientId: client.user.id });
+    await book(futureWorkingDate(), { clientId: client.user.id }, client);
     const effectId = fixture.effectIds[0];
 
     expect((await request(app).delete(`${API}/catalog/effects/${effectId}`).set(bearer(admin.token))).status).toBe(200);

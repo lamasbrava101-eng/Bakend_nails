@@ -79,10 +79,24 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
   - **Recordatorios:** correo y WhatsApp se "reclaman" con `updateMany` condicionado (`reminded_at`/`reminder_1h_sent_at IS NULL`) antes de enviar: una sola instancia envía cada uno.
   - `depositAmount` se copia de la configuración al reservar (no sale en el JSON; lo usará P6). La bitácora se ordena por `seq` (dos notas pueden caer en el mismo milisegundo).
   - **Cambios de comportamiento (bordes, para no dar 500):** `clientId` inexistente o no UUID en `POST /appointments` → 422; `attendedAt` inválido al completar → 422; `purchasedAt` de inventario debe ser fecha (→ 422) y se devuelve en ISO.
+- **P5: comprobantes en Storage y privacidad de citas (RN-01):**
+  - **Storage** (`src/storage/voucherStorage.ts`): la BD guarda solo `voucher_path` (`<idCita>/<uuid>.<ext>`). La columna `voucher_url` ya no existe.
+    - En las respuestas, `voucherUrl` es una URL firmada de `VOUCHER_SIGNED_URL_TTL` segundos (por defecto 900, acotado a 60–900). Las listas se firman en un solo pedido. Si la firma falla, `voucherUrl` va en `null` y la cita se responde igual.
+    - Drivers: `supabase` (producción, obligatorio: sin él la API no arranca) y `local` (memoria, o disco con `VOUCHER_LOCAL_DIR`; su "URL firmada" es un data URI).
+    - Bucket privado `vouchers`: `npm run storage:setup` (idempotente: privado, JPG/PNG/WebP, tamaño máximo). **No se ha probado contra un proyecto real.** El driver se prueba con un `fetch` falso.
+  - **Validación** (`src/utils/voucherImage.ts`): solo bytes de imagen (data URI base64 o base64 puro). El tipo se detecta por la firma de los bytes (JPG/PNG/WebP), máximo `VOUCHER_MAX_BYTES` (5 MB). Los enlaces http(s) se rechazan con 422 (evita SSRF: antes Tesseract descargaba la URL). El OCR recibe el `Buffer`.
+  - **Orden y compensación:** validar → OCR → subir → INSERT/UPDATE. Si la BD no guarda la referencia (409 por RN-04, cita expirada durante el OCR, error), se borra el archivo recién subido. Al reemplazar un comprobante se borra el anterior. Storage caído → 503 `STORAGE_UNAVAILABLE` (código nuevo).
+  - **Acceso a `GET /appointments/:id` y `POST /appointments/:id/voucher`:** staff, dueña con sesión (misma regla `isOwnedBy` que "Mis citas") o token de reserva en el header `X-Appointment-Token`. Cualquier otra persona recibe 404, aunque tenga el UUID. Un Bearer vencido sin token → 401, para que la app renueve la sesión.
+  - **Token de reserva** (`accessToken`): 32 bytes base64url. Solo viene en la respuesta de `POST /appointments`; la BD guarda su SHA-256 (`access_token_hash`).
+  - **`clientId` al reservar:**
+    - Sin sesión → 401.
+    - Clienta con sesión: la cita es suya; un `clientId` ajeno → 403.
+    - Staff: puede indicarlo y debe existir (422 si no).
+  - **Clientes:** la web (`BookingModal`) envía el token al subir el comprobante; el panel web muestra la imagen firmada. La app móvil no cambió: reserva siempre con sesión.
 - **Store en memoria (sin uso para datos desde P4; se borra en P7):** `src/store/inMemoryStore.ts` guardaba todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
 - El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
-- **Comprobantes:** hoy llegan como `voucherUrl` o `voucherData` (base64) en `POST /appointments` o `POST /appointments/:id/voucher` y se guardan en la columna transitoria `voucher_url` (hasta P5). OCR en `src/utils/voucherOcr.ts`.
+- **Comprobantes:** llegan como `voucherData` (o `voucherUrl` con un data URI) en `POST /appointments` o `POST /appointments/:id/voucher`, y van a Storage (ver P5). OCR en `src/utils/voucherOcr.ts`.
 - **Jobs (`src/jobs/scheduler.ts`):** cron cada minuto → `expirePendingAppointments()` + recordatorio por correo 55–65 min antes; `setInterval` cada 5 min → recordatorios WhatsApp 1h (`reminder.service.ts`, idempotente).
 - **`prisma/schema.prisma` (P1):** PostgreSQL, con todos los campos reales de `src/types` más:
   - `deletedAt` en el catálogo (el DELETE será lógico desde P3).
@@ -141,13 +155,15 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - APK con EAS Build (`npx eas-cli@latest build -p android --profile preview`; requiere `eas.json`, aún no existe).
 
 ## Pendiente de decidir o revisar (no cambiar sin confirmar)
-- `POST /appointments` acepta `clientId` en el body sin sesión: alguien podría crear una cita a nombre de otra clienta. Revisar en P5 junto con el acceso a comprobantes.
+- ~~`POST /appointments` acepta `clientId` sin sesión~~ → resuelto en P5 (401/403/422).
 - `reminder.service.ts` registra en el log los teléfonos de destino (`to`) de WhatsApp. Es un dato personal (RN-15); revisar.
-- `GET /appointments/:id` y `POST /appointments/:id/voucher` no exigen sesión ni comprueban quién es la dueña (cualquiera con el UUID ve nombre, teléfono, correo y comprobante). Choca con RN-01; revisar en el Módulo 5 sin romper la reserva actual.
+- ~~`GET /appointments/:id` y `POST /appointments/:id/voucher` sin control de dueña~~ → resuelto en P5 (staff, dueña o token de reserva; el resto 404).
+- "Mis citas" y el acceso por sesión asocian citas antiguas sin `clientId` por correo o teléfono. El correo no se verifica al registrarse: quien registre el correo de una invitada vería sus citas. Viene de M4; revisar si se agrega verificación de correo.
+- Comprobantes huérfanos: si falla el borrado de compensación, solo queda un log (`[vouchers] no se pudo borrar…`); no hay limpieza periódica.
 - **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
 - `apps/mobile/` todavía **no está en git** (untracked).
-- Estado de las pruebas tras P4 (2026-12-02): `npm test` da 97/97 (~80 s). La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
-- `npm run lint` (tras P4): 1 error que ya existía, en `voucherOcr.ts` (`holder` sin usar). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
+- Estado de las pruebas tras P5 (2026-12-02): `npm test` da 114/114 (~90 s). Tras P4 eran 97/97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+- `npm run lint` (tras P5): 1 error que ya existía, en `voucherOcr.ts` (`holder` sin usar). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
 
 ## Convenciones

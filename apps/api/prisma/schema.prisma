@@ -208,11 +208,13 @@ model Appointment {
   status        AppointmentStatus @default(PENDING_PAYMENT)
 
   // Comprobante del depósito
-  /// TRANSITORIO (P4): guarda la imagen base64/URL como hoy. En P5 se elimina y queda solo voucher_path.
-  voucherUrl        String?   @map("voucher_url")
-  /// Ruta del archivo en Supabase Storage (bucket privado). Se usa desde P5.
+  /// Ruta del archivo en Supabase Storage (bucket privado "vouchers"). La API entrega URL firmadas de corta duración (P5).
   voucherPath       String?   @map("voucher_path")
   voucherUploadedAt DateTime? @map("voucher_uploaded_at") @db.Timestamptz(3)
+
+  /// SHA-256 del token de reserva (P5, RN-01). El token en claro solo se entrega al crear la cita;
+  /// permite a una clienta sin sesión ver su cita y subir su comprobante.
+  accessTokenHash String? @map("access_token_hash")
 
   // Recordatorios 1 h antes (RN-08)
   remindedAt       DateTime?       @map("reminded_at") @db.Timestamptz(3)

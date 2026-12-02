@@ -106,5 +106,5 @@ Guía para publicar la app 24/7 con enlace permanente `https://...` (PWA instala
 - Estas cuentas se crean al iniciar si no hay datos persistidos. **Cambia la contraseña** o elimina/reemplaza usuarios en una versión con base de datos real antes de uso público.
 
 ## Notas
-- Los comprobantes se almacenan como data URL (base64) en el store; con disco persistente se conservan. Para alto volumen, considera almacenamiento de archivos (S3/Cloudinary) en el futuro.
+- **Comprobantes (desde P5):** van a Supabase Storage, bucket privado `vouchers` (crearlo con `cd apps/api && npm run storage:setup`). La BD guarda solo la ruta y la API entrega URL firmadas de 15 min. Variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (solo en la API). Sin ellas la API no arranca en producción. El resto de esta guía se actualiza en P7.
 - La API actual usa almacenamiento en archivo JSON para facilitar el despliegue; el esquema Prisma (`apps/api/prisma/schema.prisma`) está listo para migrar a MySQL/PostgreSQL cuando se requiera escalabilidad.

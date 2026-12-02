@@ -37,7 +37,8 @@ function toRecord(a: Appointment): AppointmentRecord {
     durationMin: a.durationMin,
     priceTotal: num(a.priceTotal),
     status: a.status,
-    voucherUrl: a.voucherUrl,
+    voucherUrl: null, // la firma la pone la capa HTTP (presentAppointments)
+    voucherPath: a.voucherPath,
     voucherUploadedAt: isoOrNull(a.voucherUploadedAt),
     remindedAt: isoOrNull(a.remindedAt),
     reminder1hSentAt: isoOrNull(a.reminder1hSentAt),
@@ -67,7 +68,7 @@ function parseBound(value: string, endOfDay: boolean): Date | null {
 /** Campos que un cambio de estado puede escribir junto con el nuevo estado. */
 export interface AppointmentPatch {
   status?: AppointmentStatus;
-  voucherUrl?: string | null;
+  voucherPath?: string | null;
   voucherUploadedAt?: string | null;
   workNotes?: string | null;
   attendedShift?: string | null;
@@ -79,7 +80,7 @@ export interface AppointmentPatch {
 function toData(p: AppointmentPatch): Prisma.AppointmentUncheckedUpdateManyInput {
   const d: Prisma.AppointmentUncheckedUpdateManyInput = {};
   if (p.status !== undefined) d.status = p.status;
-  if (p.voucherUrl !== undefined) d.voucherUrl = p.voucherUrl;
+  if (p.voucherPath !== undefined) d.voucherPath = p.voucherPath;
   if (p.voucherUploadedAt !== undefined) d.voucherUploadedAt = p.voucherUploadedAt ? new Date(p.voucherUploadedAt) : null;
   if (p.workNotes !== undefined) d.workNotes = p.workNotes;
   if (p.attendedShift !== undefined) d.attendedShift = p.attendedShift;
@@ -104,7 +105,9 @@ export interface NewAppointment {
   durationMin: number;
   priceTotal: number;
   depositAmount: number;
-  voucherUrl: string | null;
+  id: string;
+  accessTokenHash: string;
+  voucherPath: string | null;
   voucherUploadedAt: Date | null;
 }
 
@@ -146,6 +149,16 @@ export const appointmentRepo = {
     if (!isUuid(id)) return null;
     const a = await getPrisma().appointment.findFirst({ where: { id, deletedAt: null } });
     return a ? toRecord(a) : null;
+  },
+
+  /**
+   * ¿El token de reserva corresponde a esta cita? Se compara el SHA-256 (la BD nunca guarda el token):
+   * con 256 bits aleatorios no hace falta comparación en tiempo constante sobre el hash.
+   */
+  async hasAccessToken(id: string, tokenHash: string): Promise<boolean> {
+    if (!isUuid(id) || !tokenHash) return false;
+    const n = await getPrisma().appointment.count({ where: { id, deletedAt: null, accessTokenHash: tokenHash } });
+    return n === 1;
   },
 
   /**

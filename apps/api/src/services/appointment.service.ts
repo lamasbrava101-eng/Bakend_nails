@@ -7,16 +7,104 @@ import { catalogService } from './catalog.service.js';
 import { localTimeToUtc, toStudyDate } from '../utils/time.js';
 import { normalizePhoneE164 } from '../utils/phone.js';
 import { validateVoucherImage } from '../utils/voucherOcr.js';
+import { parseVoucherImage, type VoucherImage } from '../utils/voucherImage.js';
+import { hashAppointmentToken, newAppointmentToken } from '../utils/appointmentToken.js';
+import { getVoucherStorage } from '../storage/voucherStorage.js';
+import { randomUUID } from 'node:crypto';
 import type {
   AppointmentLogRecord,
   AppointmentRecord,
   AppointmentStatus,
+  Role,
   StudioConfigRecord,
   StudioShiftRecord,
+  UserRecord,
 } from '../types/index.js';
 import type { CreateAppointmentInput } from '../validators/appointment.validators.js';
 
 const PENDING_PAYMENT_TTL_MS = 15 * 60 * 1000;
+
+/** Quién pide ver o modificar una cita: sesión (si hay) y/o token de reserva (si lo envió). */
+export interface AppointmentViewer {
+  user?: { id: string; role: Role } | null;
+  token?: string | null;
+}
+
+function isStaff(role: Role | undefined): boolean {
+  return role === 'ADMIN' || role === 'MANICURIST';
+}
+
+/**
+ * ¿La cita es de esta usuaria? Por clientId; las citas antiguas sin clientId se asocian por correo
+ * o teléfono (respaldo de M4). Es la misma regla de "Mis citas".
+ */
+function isOwnedBy(appt: AppointmentRecord, user: UserRecord): boolean {
+  if (appt.deletedAt) return false;
+  if (appt.clientId) return appt.clientId === user.id;
+  const userEmail = String(user.email || '').trim().toLowerCase();
+  const userPhone = normalizePhoneE164(user.phone);
+  const apptEmail = String(appt.clientEmail || '').trim().toLowerCase();
+  const apptPhone = normalizePhoneE164(appt.clientPhone);
+  const emailMatch = Boolean(userEmail && apptEmail && userEmail === apptEmail);
+  const phoneMatch = Boolean(userPhone && apptPhone && userPhone === apptPhone);
+  return emailMatch || phoneMatch;
+}
+
+/**
+ * RN-01: puede ver/modificar la cita el staff, su dueña con sesión, o quien tenga su token de reserva.
+ * A cualquier otra persona la cita "no existe" (404), aunque conozca el UUID.
+ */
+async function canAccess(appt: AppointmentRecord, viewer: AppointmentViewer): Promise<boolean> {
+  if (viewer.user && isStaff(viewer.user.role)) return true;
+  if (viewer.token && (await appointmentRepo.hasAccessToken(appt.id, hashAppointmentToken(viewer.token)))) return true;
+  if (viewer.user) {
+    const user = await usersRepo.findById(viewer.user.id);
+    if (user && !user.deletedAt && isOwnedBy(appt, user)) return true;
+  }
+  return false;
+}
+
+/** Compensación: si la BD no guardó la referencia, el archivo subido no debe quedar huérfano. */
+async function discardUploaded(objectPath: string): Promise<void> {
+  try {
+    await getVoucherStorage().remove([objectPath]);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('[vouchers] no se pudo borrar un comprobante huérfano:', e instanceof Error ? e.message : e);
+  }
+}
+
+function voucherObjectPath(appointmentId: string, img: VoucherImage): string {
+  // Ruta sin datos personales: id de la cita + nombre aleatorio (cada subida es un archivo nuevo)
+  return `${appointmentId}/${randomUUID()}.${img.ext}`;
+}
+
+/**
+ * Dueña de una cita nueva (P5, cierra "clientId sin sesión"):
+ *  - Clienta con sesión: la cita es suya. Si manda otro clientId -> 403 (no puede reservar a nombre de otra).
+ *  - Staff: puede indicar la clienta; debe existir (422).
+ *  - Sin sesión: reserva como invitada. Mandar clientId sin sesión -> 401.
+ */
+async function resolveClientId(
+  requested: string | undefined,
+  actor: { id: string; role: Role } | null | undefined,
+): Promise<string | null> {
+  if (!actor) {
+    if (requested) throw new AppError('UNAUTHORIZED', 401, 'Inicia sesión para reservar a nombre de tu cuenta.');
+    return null;
+  }
+  if (actor.role === 'CLIENT') {
+    if (requested && requested !== actor.id) {
+      throw new AppError('FORBIDDEN', 403, 'No puedes reservar a nombre de otra clienta.');
+    }
+    const me = await usersRepo.findById(actor.id);
+    return me && !me.deletedAt ? me.id : null;
+  }
+  if (!requested) return null;
+  const owner = await usersRepo.findById(requested);
+  if (!owner || owner.deletedAt || owner.role !== 'CLIENT') throw new AppError('VALIDATION_ERROR', 422, 'Invalid clientId');
+  return owner.id;
+}
 
 /** RN-05: PENDING_PAYMENT sin comprobante por más de 15 min -> EXPIRED (un solo UPDATE condicionado). */
 export async function expirePendingAppointments(): Promise<number> {
@@ -169,7 +257,10 @@ export const appointmentService = {
     return { dayBlocked: false, blocks };
   },
 
-  async create(input: CreateAppointmentInput): Promise<AppointmentRecord> {
+  async create(
+    input: CreateAppointmentInput,
+    actor?: { id: string; role: Role } | null,
+  ): Promise<{ appointment: AppointmentRecord; accessToken: string }> {
     await expirePendingAppointments();
 
     const cfg = await studioConfigRepo.get();
@@ -214,80 +305,107 @@ export const appointmentService = {
       throw new AppError('APPOINTMENT_OVERLAP', 409, 'Appointment overlaps an existing booking');
     }
 
-    // clientId es una columna uuid con FK a users: un id inexistente daría 500, así que se rechaza con 422.
-    // (Que se acepte sin sesión sigue pendiente para P5.)
-    let clientId: string | null = null;
-    if (input.clientId) {
-      const owner = await usersRepo.findById(input.clientId);
-      if (!owner || owner.deletedAt) throw new AppError('VALIDATION_ERROR', 422, 'Invalid clientId');
-      clientId = owner.id;
-    }
+    const clientId = await resolveClientId(input.clientId, actor);
 
-    // OCR fuera de cualquier transacción: tarda segundos y no debe retener bloqueos.
+    // Comprobante: primero tipo/tamaño (barato), luego OCR. Todo fuera de cualquier transacción.
     const voucherInput = (input.voucherData ?? input.voucherUrl ?? '').trim();
-    let voucherUrl: string | null = null;
-    let voucherUploadedAt: Date | null = null;
-    if (voucherInput) {
-      const ocr = await validateVoucherImage(voucherInput, cfg);
+    const voucher = voucherInput ? parseVoucherImage(voucherInput) : null;
+    if (voucher) {
+      const ocr = await validateVoucherImage(voucher.bytes, cfg);
       if (!ocr.ok) {
         throw new AppError('VALIDATION_ERROR', 400, ocr.message);
       }
-      voucherUrl = voucherInput;
-      voucherUploadedAt = new Date();
     }
 
-    // RN-04: si otra reserva ocupó el turno mientras corría el OCR, la BD responde 23P01 -> 409.
-    return appointmentRepo.create({
-      clientId,
-      clientName: input.clientName,
-      clientPhone: normalizePhoneE164(input.clientPhone) || input.clientPhone,
-      clientEmail: String(input.clientEmail || '').trim().toLowerCase(),
-      serviceId: input.serviceId,
-      serviceName: service.name,
-      length: input.length,
-      effectIds: input.effectIds ?? [],
-      includeRemoval: input.includeRemoval ?? false,
-      startAt: start,
-      endAt: end,
-      durationMin: quote.durationMin,
-      priceTotal: quote.priceTotal,
-      depositAmount: cfg.depositAmount, // copiado al reservar: base del resumen de ingresos (P6)
-      voucherUrl,
-      voucherUploadedAt,
-    });
+    // El archivo se sube ANTES del INSERT (la fila solo apunta a archivos que existen).
+    // Si el INSERT falla (p. ej. RN-04: otra reserva ganó el turno durante el OCR), se borra el archivo.
+    const id = randomUUID();
+    const objectPath = voucher ? voucherObjectPath(id, voucher) : null;
+    if (voucher && objectPath) await getVoucherStorage().upload(objectPath, voucher.bytes, voucher.contentType);
+
+    const { token, hash } = newAppointmentToken();
+    try {
+      const appointment = await appointmentRepo.create({
+        id,
+        accessTokenHash: hash,
+        clientId,
+        clientName: input.clientName,
+        clientPhone: normalizePhoneE164(input.clientPhone) || input.clientPhone,
+        clientEmail: String(input.clientEmail || '').trim().toLowerCase(),
+        serviceId: input.serviceId,
+        serviceName: service.name,
+        length: input.length,
+        effectIds: input.effectIds ?? [],
+        includeRemoval: input.includeRemoval ?? false,
+        startAt: start,
+        endAt: end,
+        durationMin: quote.durationMin,
+        priceTotal: quote.priceTotal,
+        depositAmount: cfg.depositAmount, // copiado al reservar: base del resumen de ingresos (P6)
+        voucherPath: objectPath,
+        voucherUploadedAt: voucher ? new Date() : null,
+      });
+      // El token en claro solo existe en esta respuesta; la BD guarda su hash.
+      return { appointment, accessToken: token };
+    } catch (e) {
+      if (objectPath) await discardUploaded(objectPath);
+      throw e;
+    }
   },
 
-  async get(id: string): Promise<AppointmentRecord> {
+  /** RN-01: sin derecho a la cita -> 404 (igual que si no existiera). */
+  async get(id: string, viewer: AppointmentViewer): Promise<AppointmentRecord> {
     await expirePendingAppointments();
     const appt = await appointmentRepo.find(id);
-    if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+    if (!appt || !(await canAccess(appt, viewer))) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     return appt;
   },
 
-  async uploadVoucher(id: string, body: { voucherUrl?: string; voucherData?: string }): Promise<AppointmentRecord> {
+  async uploadVoucher(
+    id: string,
+    body: { voucherUrl?: string; voucherData?: string },
+    viewer: AppointmentViewer,
+  ): Promise<AppointmentRecord> {
     await expirePendingAppointments();
     const appt = await appointmentRepo.find(id);
-    if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+    // Se comprueba el acceso ANTES de validar, correr OCR o subir nada
+    if (!appt || !(await canAccess(appt, viewer))) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     if (appt.status === 'EXPIRED') {
       throw new AppError('APPOINTMENT_EXPIRED', 409, 'Appointment expired');
     }
     if (appt.status === 'COMPLETED' || appt.status === 'CANCELLED') {
       throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
     }
-    const url = (body.voucherUrl ?? body.voucherData ?? '').trim();
-    if (!url) throw new AppError('VALIDATION_ERROR', 422, 'voucherUrl or voucherData required');
+    const input = (body.voucherUrl ?? body.voucherData ?? '').trim();
+    if (!input) throw new AppError('VALIDATION_ERROR', 422, 'voucherUrl or voucherData required');
+    const voucher = parseVoucherImage(input);
 
-    const ocr = await validateVoucherImage(url, await studioConfigRepo.get());
+    const ocr = await validateVoucherImage(voucher.bytes, await studioConfigRepo.get());
     if (!ocr.ok) {
       throw new AppError('VALIDATION_ERROR', 400, ocr.message);
     }
 
-    // El OCR tarda: la cita pudo expirar o cancelarse mientras tanto. Solo se guarda si sigue activa.
-    const updated = await appointmentRepo.transition(id, ACTIVE_STATUSES, {
-      voucherUrl: url,
-      voucherUploadedAt: new Date().toISOString(),
-    });
-    if (updated) return updated;
+    const objectPath = voucherObjectPath(id, voucher);
+    await getVoucherStorage().upload(objectPath, voucher.bytes, voucher.contentType);
+
+    // El OCR tarda: la cita pudo expirar o cancelarse mientras tanto. Solo se guarda si sigue activa;
+    // si no, se borra el archivo recién subido (compensación).
+    let updated: AppointmentRecord | null;
+    try {
+      updated = await appointmentRepo.transition(id, ACTIVE_STATUSES, {
+        voucherPath: objectPath,
+        voucherUploadedAt: new Date().toISOString(),
+      });
+    } catch (e) {
+      await discardUploaded(objectPath);
+      throw e;
+    }
+    if (updated) {
+      // El comprobante anterior ya no lo referencia nadie
+      if (appt.voucherPath && appt.voucherPath !== objectPath) await discardUploaded(appt.voucherPath);
+      return updated;
+    }
+    await discardUploaded(objectPath);
     const current = await appointmentRepo.find(id);
     if (!current) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     if (current.status === 'EXPIRED') throw new AppError('APPOINTMENT_EXPIRED', 409, 'Appointment expired');
@@ -353,23 +471,9 @@ export const appointmentService = {
     const user = await usersRepo.findById(userId);
     if (!user || user.deletedAt) throw new AppError('NOT_FOUND', 404, 'User not found');
 
-    const userEmail = String(user.email || '').trim().toLowerCase();
-    const userPhone = normalizePhoneE164(user.phone);
-
-    const matchesClientOwner = (appt: AppointmentRecord): boolean => {
-      if (appt.deletedAt) return false;
-      if (appt.clientId) return appt.clientId === userId;
-
-      // Respaldo seguro solo si clientId no está asignado a otro usuario distinto
-      const apptEmail = String(appt.clientEmail || '').trim().toLowerCase();
-      const apptPhone = normalizePhoneE164(appt.clientPhone);
-      const emailMatch = Boolean(userEmail && apptEmail && userEmail === apptEmail);
-      const phoneMatch = Boolean(userPhone && apptPhone && userPhone === apptPhone);
-      return emailMatch || phoneMatch;
-    };
-
+    // Misma regla de propiedad que GET /appointments/:id (isOwnedBy)
     return (await appointmentRepo.listOwnedOrUnassigned(userId))
-      .filter(matchesClientOwner)
+      .filter((appt) => isOwnedBy(appt, user))
       .sort((a, b) => a.startAt.localeCompare(b.startAt));
   },
 

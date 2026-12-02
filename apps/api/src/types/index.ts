@@ -106,7 +106,10 @@ export interface AppointmentRecord {
   durationMin: number;
   priceTotal: number;
   status: AppointmentStatus;
+  /** En respuestas: URL firmada de corta duración (P5). Nunca se guarda en la BD. */
   voucherUrl: string | null;
+  /** Interno: ruta en Storage. La capa HTTP la quita antes de responder. */
+  voucherPath?: string | null;
   voucherUploadedAt: string | null;
   remindedAt: string | null;
   reminder1hSentAt?: string | null;

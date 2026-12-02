@@ -462,7 +462,8 @@ export function Admin() {
                       >
                         Ver comprobante
                       </a>
-                      {a.voucherUrl.startsWith('data:image') && (
+                      {/* P5: URL firmada (https) o data URI en desarrollo; caduca, por eso no se guarda */}
+                      {(a.voucherUrl.startsWith('data:image') || a.voucherUrl.startsWith('https://')) && (
                         <img src={a.voucherUrl} alt="comprobante" className="mt-2 max-h-40 rounded-lg" />
                       )}
                     </div>

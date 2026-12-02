@@ -53,7 +53,7 @@ describe('Contrato M4: citas de la clienta y recordatorios', () => {
   it('RN-01: cada clienta ve solo sus citas', async () => {
     const ana = await registerClient('ana@test.com');
     const bea = await registerClient('bea@test.com');
-    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id, clientEmail: 'ana@test.com' });
+    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id, clientEmail: 'ana@test.com' }, ana);
 
     const mine = await request(app).get(`${API}/my-appointments`).set(bearer(ana.token));
     expect(mine.status).toBe(200);
@@ -75,7 +75,7 @@ describe('Contrato M4: citas de la clienta y recordatorios', () => {
     const ana = await registerClient('ubic@test.com');
     const admin = await loginAdmin();
     await request(app).put(`${API}/studio-config`).set(bearer(admin.token)).send({ exactAddress: 'Dirección secreta' });
-    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id });
+    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id }, ana);
 
     let mine = await request(app).get(`${API}/my-appointments`).set(bearer(ana.token));
     expect(mine.body.data[0]).not.toHaveProperty('salonLocation');
@@ -88,7 +88,7 @@ describe('Contrato M4: citas de la clienta y recordatorios', () => {
   it('cancelar una cita propia futura la deja CANCELLED, libera el turno y permite volver a reservarlo', async () => {
     const ana = await registerClient('cancel@test.com');
     const date = futureWorkingDate();
-    const { res, block } = await book(date, { clientId: ana.user.id });
+    const { res, block } = await book(date, { clientId: ana.user.id }, ana);
 
     const cancel = await request(app)
       .post(`${API}/my-appointments/${res.body.data.id}/cancel`)
@@ -115,7 +115,7 @@ describe('Contrato M4: citas de la clienta y recordatorios', () => {
   it('RN-01: cancelar la cita de otra clienta → 404', async () => {
     const ana = await registerClient('a1@test.com');
     const bea = await registerClient('b1@test.com');
-    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id, clientEmail: 'a1@test.com' });
+    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id, clientEmail: 'a1@test.com' }, ana);
     const r = await request(app).post(`${API}/my-appointments/${res.body.data.id}/cancel`).set(bearer(bea.token)).send({});
     expect(r.status).toBe(404);
     expect(r.body.error.code).toBe('NOT_FOUND');
@@ -125,7 +125,7 @@ describe('Contrato M4: citas de la clienta y recordatorios', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date());
     const ana = await registerClient('tarde@test.com');
-    const { res, block } = await book(futureWorkingDate(), { clientId: ana.user.id });
+    const { res, block } = await book(futureWorkingDate(), { clientId: ana.user.id }, ana);
 
     vi.setSystemTime(new Date(new Date(block.startAt).getTime() + 5 * 60 * 1000));
     // nuevo token emitido con el reloj adelantado (el anterior ya habría vencido)

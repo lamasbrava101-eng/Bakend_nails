@@ -7,8 +7,8 @@ import { createAppointmentSchema, voucherSchema } from '../validators/appointmen
 const router = Router();
 
 router.get('/availability', appointmentController.availability);
-router.post('/appointments', validate(createAppointmentSchema), appointmentController.create);
+router.post('/appointments', optionalAuth, validate(createAppointmentSchema), appointmentController.create);
 router.get('/appointments/:id', optionalAuth, appointmentController.get);
-router.post('/appointments/:id/voucher', validate(voucherSchema), appointmentController.voucher);
+router.post('/appointments/:id/voucher', optionalAuth, validate(voucherSchema), appointmentController.voucher);
 
 export default router;

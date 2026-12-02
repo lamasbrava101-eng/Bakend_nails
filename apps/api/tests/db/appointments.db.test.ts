@@ -11,12 +11,13 @@ import {
   app,
   API,
   bearer,
+  FAKE_VOUCHER,
   book,
   futureWorkingDate,
   loginAdmin,
-  registerClient,
   resetData,
 } from '../helpers.js';
+import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../../src/db/prisma.js';
 import { appointmentService, expirePendingAppointments } from '../../src/services/appointment.service.js';
 import { appointmentRepo } from '../../src/repositories/appointment.repo.js';
@@ -33,7 +34,7 @@ const settle = <T>(ps: Promise<T>[]) => Promise.allSettled(ps);
 async function bookWithoutVoucher(date = futureWorkingDate()) {
   const { res } = await book(date, { voucherData: undefined });
   expect(res.status).toBe(201);
-  return res.body.data as { id: string; startAt: string; endAt: string };
+  return res.body.data as { id: string; startAt: string; endAt: string; accessToken: string };
 }
 
 describe('P4: RN-04 en la base de datos (EXCLUDE appointments_no_overlap)', () => {
@@ -82,9 +83,11 @@ describe('P4: RN-04 en la base de datos (EXCLUDE appointments_no_overlap)', () =
         clientId: null, clientName: 'X', clientPhone: '+593900000000', clientEmail: 'x@test.com',
         serviceId: svc.id, serviceName: svc.name, length: 'M' as const, effectIds: [], includeRemoval: false,
         startAt, endAt: new Date(startAt.getTime() + 3 * 3600_000), durationMin: 60, priceTotal: 10,
-        depositAmount: 5, voucherUrl: null, voucherUploadedAt: null,
+        depositAmount: 5, voucherPath: null, voucherUploadedAt: null,
       };
-      const results = await settle(Array.from({ length: 20 }, () => appointmentRepo.create(input)));
+      const results = await settle(
+        Array.from({ length: 20 }, () => appointmentRepo.create({ ...input, id: randomUUID(), accessTokenHash: randomUUID() })),
+      );
       const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(failed.map((f) => `${f.reason.status} ${f.reason.code}`)).toEqual(Array(19).fill('409 APPOINTMENT_OVERLAP'));
@@ -108,20 +111,6 @@ describe('P4: RN-04 en la base de datos (EXCLUDE appointments_no_overlap)', () =
     const row = await db().appointment.findUniqueOrThrow({ where: { id: res.body.data.id } });
     expect(row.depositAmount.toNumber()).toBe(6.5);
     expect(res.body.data).not.toHaveProperty('depositAmount'); // el contrato JSON no cambia
-  });
-
-  it('clientId que no existe → 422 (antes se guardaba sin validar; la FK daría 500)', async () => {
-    const date = futureWorkingDate();
-    expect((await book(date, { clientId: '00000000-0000-4000-8000-000000000000' })).res.status).toBe(422);
-    expect((await book(date, { clientId: 'no-es-uuid' })).res.status).toBe(422);
-    const client = await registerClient('duena@test.com');
-    expect((await book(date, { clientId: client.user.id })).res.status).toBe(201);
-  });
-});
-
-describe('P4: expiración y cambios de estado atómicos', () => {
-  beforeEach(async () => {
-    await resetData();
   });
 
   it('RN-05: expira solo PENDING_PAYMENT sin comprobante con más de 15 min', async () => {
@@ -168,11 +157,14 @@ describe('P4: expiración y cambios de estado atómicos', () => {
       await db().appointment.update({ where: { id: appt.id }, data: { status: 'EXPIRED' } });
       return { ok: true as const, text: '' };
     });
-    const res = await request(app).post(`${API}/appointments/${appt.id}/voucher`).send({ voucherData: 'data:image/png;base64,AAAA' });
+    const res = await request(app)
+      .post(`${API}/appointments/${appt.id}/voucher`)
+      .set({ 'X-Appointment-Token': appt.accessToken })
+      .send({ voucherData: FAKE_VOUCHER });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('APPOINTMENT_EXPIRED');
     const row = await db().appointment.findUniqueOrThrow({ where: { id: appt.id } });
-    expect(row.voucherUrl).toBeNull();
+    expect(row.voucherPath).toBeNull();
   });
 
   it('cancelar con motivo escribe estado y bitácora en la misma transacción; la bitácora sale en orden', async () => {

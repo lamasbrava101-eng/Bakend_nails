@@ -2,7 +2,26 @@ import type { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/errors.js';
 import { appointmentService } from '../services/appointment.service.js';
 import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
-import type { AppointmentRecord, AppointmentStatus } from '../types/index.js';
+import { getVoucherStorage } from '../storage/voucherStorage.js';
+import { voucherEnv } from '../config/env.js';
+import { APPOINTMENT_TOKEN_HEADER } from '../utils/appointmentToken.js';
+import type { AppointmentViewer } from '../services/appointment.service.js';
+import type { AppointmentRecord, AppointmentStatus, Role } from '../types/index.js';
+
+function actorOf(req: Request): { id: string; role: Role } | null {
+  return req.user?.id ? { id: req.user.id, role: req.user.role as Role } : null;
+}
+
+function viewerOf(req: Request): AppointmentViewer {
+  const raw = req.header(APPOINTMENT_TOKEN_HEADER);
+  const token = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+  // Mandó un Bearer que no sirve (vencido) y no trae token de reserva: 401 para que la app renueve la
+  // sesión y reintente. Se responde antes de buscar la cita, así no revela si existe.
+  if (!req.user && !token && req.headers.authorization?.startsWith('Bearer ')) {
+    throw new AppError('UNAUTHORIZED', 401, 'Authentication required');
+  }
+  return { user: actorOf(req), token };
+}
 
 function isStaffRole(role: unknown): role is 'ADMIN' | 'MANICURIST' {
   return role === 'ADMIN' || role === 'MANICURIST';
@@ -39,6 +58,29 @@ function withSalonLocation<T extends AppointmentRecord>(appt: T, loc: SalonLocat
   };
 }
 
+/**
+ * Forma pública de una cita (contrato /api/v1):
+ *  - `voucherUrl`: URL firmada de corta duración (P5) o null. La ruta interna `voucherPath` nunca sale.
+ *  - `salonLocation`: solo CONFIRMED/COMPLETED o staff.
+ * Todas las respuestas de este controlador pasan por aquí; las listas se firman en un solo pedido.
+ */
+async function presentAll<T extends AppointmentRecord>(appts: T[], opts?: { forceReveal?: boolean }) {
+  const paths = [...new Set(appts.map((a) => a.voucherPath).filter((p): p is string => Boolean(p)))];
+  const [loc, urls] = await Promise.all([
+    loadSalonLocation(),
+    paths.length ? getVoucherStorage().signedUrls(paths, voucherEnv.signedUrlTtlSec) : Promise.resolve(new Map<string, string | null>()),
+  ]);
+  return appts.map((a) => {
+    const { voucherPath, ...rest } = a;
+    const voucherUrl = voucherPath ? urls.get(voucherPath) ?? null : null;
+    return withSalonLocation({ ...rest, voucherUrl }, loc, opts);
+  });
+}
+
+async function presentOne<T extends AppointmentRecord>(appt: T, opts?: { forceReveal?: boolean }) {
+  return (await presentAll([appt], opts))[0];
+}
+
 export const appointmentController = {
   async availability(req: Request, res: Response, next: NextFunction) {
     try {
@@ -64,9 +106,9 @@ export const appointmentController = {
 
   async create(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = await appointmentService.create(req.body);
-      const loc = await loadSalonLocation();
-      res.status(201).json({ data: withSalonLocation(appt, loc) });
+      const { appointment, accessToken } = await appointmentService.create(req.body, actorOf(req));
+      // accessToken (token de reserva) solo viaja en esta respuesta: la app lo guarda para ver/subir el comprobante
+      res.status(201).json({ data: { ...(await presentOne(appointment)), accessToken } });
     } catch (e) {
       next(e);
     }
@@ -78,8 +120,7 @@ export const appointmentController = {
       const date = typeof req.query.date === 'string' ? req.query.date : undefined;
       const data = await appointmentService.listForStaff({ status, date });
       const forceReveal = isStaffRole(req.user?.role);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: data.map((a) => withSalonLocation(a, loc, { forceReveal })) });
+      res.status(200).json({ data: await presentAll(data, { forceReveal }) });
     } catch (e) {
       next(e);
     }
@@ -87,10 +128,9 @@ export const appointmentController = {
 
   async get(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = await appointmentService.get(req.params.id);
+      const appt = await appointmentService.get(req.params.id, viewerOf(req));
       const forceReveal = isStaffRole(req.user?.role);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc, { forceReveal }) });
+      res.status(200).json({ data: await presentOne(appt, { forceReveal }) });
     } catch (e) {
       next(e);
     }
@@ -98,9 +138,8 @@ export const appointmentController = {
 
   async voucher(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = await appointmentService.uploadVoucher(req.params.id, req.body);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc) });
+      const appt = await appointmentService.uploadVoucher(req.params.id, req.body, viewerOf(req));
+      res.status(200).json({ data: await presentOne(appt) });
     } catch (e) {
       next(e);
     }
@@ -113,8 +152,7 @@ export const appointmentController = {
       const to = req.query.to as string | undefined;
       const data = await appointmentService.adminList({ status: status as AppointmentStatus | undefined, from, to });
       const forceReveal = isStaffRole(req.user?.role);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: data.map((a) => withSalonLocation(a, loc, { forceReveal })) });
+      res.status(200).json({ data: await presentAll(data, { forceReveal }) });
     } catch (e) {
       next(e);
     }
@@ -123,8 +161,7 @@ export const appointmentController = {
   async approve(req: Request, res: Response, next: NextFunction) {
     try {
       const appt = await appointmentService.approve(req.params.id);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc) });
+      res.status(200).json({ data: await presentOne(appt) });
     } catch (e) {
       next(e);
     }
@@ -133,8 +170,7 @@ export const appointmentController = {
   async reject(req: Request, res: Response, next: NextFunction) {
     try {
       const appt = await appointmentService.reject(req.params.id);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc) });
+      res.status(200).json({ data: await presentOne(appt) });
     } catch (e) {
       next(e);
     }
@@ -147,8 +183,7 @@ export const appointmentController = {
         : undefined;
       const appt = await appointmentService.complete(req.params.id, req.body ?? {}, actor);
       const forceReveal = isStaffRole(req.user?.role);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc, { forceReveal }) });
+      res.status(200).json({ data: await presentOne(appt, { forceReveal }) });
     } catch (e) {
       next(e);
     }
@@ -158,8 +193,7 @@ export const appointmentController = {
     try {
       const appt = await appointmentService.cancel(req.params.id, req.body?.reason);
       const forceReveal = isStaffRole(req.user?.role);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc, { forceReveal }) });
+      res.status(200).json({ data: await presentOne(appt, { forceReveal }) });
     } catch (e) {
       next(e);
     }
@@ -171,8 +205,7 @@ export const appointmentController = {
       if (!userId) throw new AppError('UNAUTHORIZED', 401, 'Authentication required');
       const data = await appointmentService.listForClient(userId);
       // Sanitiza salonLocation para clienta según estado (solo CONFIRMED/COMPLETED)
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: data.map((a) => withSalonLocation(a, loc)) });
+      res.status(200).json({ data: await presentAll(data) });
     } catch (e) {
       next(e);
     }
@@ -183,8 +216,7 @@ export const appointmentController = {
       const userId = req.user?.id;
       if (!userId) throw new AppError('UNAUTHORIZED', 401, 'Authentication required');
       const appt = await appointmentService.cancelForClient(userId, req.params.id, req.body?.reason);
-      const loc = await loadSalonLocation();
-      res.status(200).json({ data: withSalonLocation(appt, loc) });
+      res.status(200).json({ data: await presentOne(appt) });
     } catch (e) {
       next(e);
     }

@@ -17,6 +17,7 @@ import {
   futureWorkingDate,
   loginAdmin,
   resetData,
+  withToken,
 } from '../helpers.js';
 
 const ocr = vi.hoisted(() => ({
@@ -157,6 +158,7 @@ describe('Contrato M2: reservas y depósito', () => {
 
     const up = await request(app)
       .post(`${API}/appointments/${created.body.data.id}/voucher`)
+      .set(withToken(created))
       .send({ voucherData: FAKE_VOUCHER });
     expect(up.status).toBe(200);
     expectAppointmentShape(up.body.data, expect);
@@ -187,7 +189,7 @@ describe('Contrato M2: reservas y depósito', () => {
     expect(created.status).toBe(201);
 
     vi.setSystemTime(new Date(Date.now() + 16 * 60 * 1000));
-    const get = await request(app).get(`${API}/appointments/${created.body.data.id}`);
+    const get = await request(app).get(`${API}/appointments/${created.body.data.id}`).set(withToken(created));
     expect(get.status).toBe(200);
     expect(get.body.data.status).toBe('EXPIRED');
 
@@ -196,6 +198,7 @@ describe('Contrato M2: reservas y depósito', () => {
 
     const late = await request(app)
       .post(`${API}/appointments/${created.body.data.id}/voucher`)
+      .set(withToken(created))
       .send({ voucherData: FAKE_VOUCHER });
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('APPOINTMENT_EXPIRED');
@@ -206,7 +209,7 @@ describe('Contrato M2: reservas y depósito', () => {
     vi.setSystemTime(new Date());
     const { res } = await book(futureWorkingDate());
     vi.setSystemTime(new Date(Date.now() + 30 * 60 * 1000));
-    const get = await request(app).get(`${API}/appointments/${res.body.data.id}`);
+    const get = await request(app).get(`${API}/appointments/${res.body.data.id}`).set(withToken(res));
     expect(get.body.data.status).toBe('PENDING_PAYMENT');
   });
 
@@ -231,14 +234,14 @@ describe('Contrato M2: reservas y depósito', () => {
 
     const { res } = await book(futureWorkingDate());
     const id = res.body.data.id;
-    const pending = await request(app).get(`${API}/appointments/${id}`);
+    const pending = await request(app).get(`${API}/appointments/${id}`).set(withToken(res));
     expect(pending.body.data).not.toHaveProperty('salonLocation');
 
     const approved = await request(app).post(`${API}/admin/appointments/${id}/approve`).set(bearer(admin.token));
     expect(approved.status).toBe(200);
     expect(approved.body.data.status).toBe('CONFIRMED');
 
-    const confirmed = await request(app).get(`${API}/appointments/${id}`);
+    const confirmed = await request(app).get(`${API}/appointments/${id}`).set(withToken(res));
     expect(confirmed.body.data.salonLocation).toEqual({
       exactAddress: 'Calle Falsa 123',
       arrivalReference: 'Portón blanco',

@@ -191,7 +191,7 @@ describe('Contrato M3: staff y roles', () => {
   it('clientas (GET /admin/clients): staff ve historial y alergias; clienta 403', async () => {
     const client = await registerClient('ficha@test.com', { firstName: 'Ana', phone: '0998887777' });
     await request(app).put(`${API}/clients/${client.user.id}/tech-sheet`).set(bearer(client.token)).send({ allergies: 'acetona' });
-    const { res } = await book(futureWorkingDate(), { clientId: client.user.id, clientEmail: 'ficha@test.com' });
+    const { res } = await book(futureWorkingDate(), { clientId: client.user.id, clientEmail: 'ficha@test.com' }, client);
 
     for (const staff of [await loginAdmin(), await loginManicurist()]) {
       const list = await request(app).get(`${API}/admin/clients`).set(bearer(staff.token));

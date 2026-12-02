@@ -35,3 +35,25 @@ export const env = {
       ? false
       : process.env.NODE_ENV !== 'test' && !process.env.VITEST,
 };
+function clampInt(v: string | undefined, fallback: number, min: number, max: number): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+/**
+ * Comprobantes de depósito (P5). Las claves de Supabase viven SOLO aquí (nunca en la app ni en la web).
+ *  - supabase: bucket privado en Supabase Storage (obligatorio en producción).
+ *  - local:    disco (VOUCHER_LOCAL_DIR) o memoria si no hay carpeta; solo desarrollo y pruebas.
+ */
+export const voucherEnv = {
+  driver: (process.env.VOUCHER_STORAGE ?? (process.env.SUPABASE_URL ? 'supabase' : 'local')) as 'supabase' | 'local',
+  supabaseUrl: process.env.SUPABASE_URL ?? '',
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
+  bucket: process.env.SUPABASE_VOUCHER_BUCKET ?? 'vouchers',
+  /** Vida de las URL firmadas: 10–15 min (decisión P5). Se acota a [60, 900] s. */
+  signedUrlTtlSec: clampInt(process.env.VOUCHER_SIGNED_URL_TTL, 900, 60, 900),
+  /** Tamaño máximo de la imagen ya decodificada. */
+  maxBytes: clampInt(process.env.VOUCHER_MAX_BYTES, 5 * 1024 * 1024, 1024, 8 * 1024 * 1024),
+  localDir: process.env.VOUCHER_LOCAL_DIR ?? '',
+};

@@ -90,14 +90,15 @@ function accountMatches(text: string, textNorm: string, acc: BankAccountRecord, 
 }
 
 export async function validateVoucherImage(
-  voucherData: string,
+  // P5: solo bytes ya validados (parseVoucherImage). Con un string, Tesseract descargaría URLs (SSRF).
+  voucherData: string | Buffer,
   studio: StudioConfigRecord,
 ): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const depositAmount = Number(studio.depositAmount) > 0 ? Number(studio.depositAmount) : 5;
   const invalidMessage = `Comprobante inválido: debe mostrar una transferencia por $${depositAmount.toFixed(2)} a nombre del titular configurado`;
 
   try {
-    if (!voucherData || typeof voucherData !== 'string') {
+    if (!voucherData || (typeof voucherData !== 'string' && !Buffer.isBuffer(voucherData))) {
       return { ok: false, message: invalidMessage };
     }
     const result = await Tesseract.recognize(voucherData, 'spa+eng');
