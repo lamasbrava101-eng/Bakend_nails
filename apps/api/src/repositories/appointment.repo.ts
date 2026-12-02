@@ -254,6 +254,25 @@ export const appointmentRepo = {
     return count === 1;
   },
 
+  /**
+   * P6: totales por estado de las citas que EMPIEZAN en [start, end) (UTC). Una sola consulta (GROUP BY).
+   * Los montos vuelven como Decimal: el servicio suma sin pasar por float (RN-13).
+   */
+  async summarizeByStatus(start: Date, end: Date) {
+    const rows = await getPrisma().appointment.groupBy({
+      by: ['status'],
+      where: { deletedAt: null, startAt: { gte: start, lt: end } },
+      _count: { _all: true },
+      _sum: { depositAmount: true, priceTotal: true },
+    });
+    return rows.map((r) => ({
+      status: r.status as AppointmentStatus,
+      count: r._count._all,
+      depositSum: r._sum.depositAmount,
+      priceSum: r._sum.priceTotal,
+    }));
+  },
+
   async logs(id: string): Promise<AppointmentLogRecord[]> {
     if (!isUuid(id)) return [];
     const rows = await getPrisma().appointmentLog.findMany({ where: { appointmentId: id }, orderBy: { seq: 'asc' } });

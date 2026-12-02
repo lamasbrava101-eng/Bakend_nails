@@ -56,7 +56,7 @@ Estructura de rutas:
 - `index.tsx` redirige según rol: sin sesión → `(auth)/login`; `ADMIN`/`MANICURIST` → `(manicurist)/(tabs)`; `CLIENT` → `(client)/(tabs)`.
 - `(auth)`: login, register, forgot-password, reset-password.
 - `(client)/(tabs)`: index (inicio), catalog (catálogo + cotizador), appointments (Próximas / Historial), profile; `(client)/booking.tsx` (reserva + depósito).
-- `(manicurist)/(tabs)`: index (agenda), clients, manage-catalog (solo visible a ADMIN vía `href: isAdmin ? undefined : null`).
+- `(manicurist)/(tabs)`: index (agenda), clients, manage-catalog y reports (estas dos solo visibles a ADMIN vía `href: isAdmin ? undefined : null`).
 
 Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviado en el body para móvil.
 
@@ -93,6 +93,11 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
     - Clienta con sesión: la cita es suya; un `clientId` ajeno → 403.
     - Staff: puede indicarlo y debe existir (422 si no).
   - **Clientes:** la web (`BookingModal`) envía el token al subir el comprobante; el panel web muestra la imagen firmada. La app móvil no cambió: reserva siempre con sesión.
+- **P6: resumen de caja** (`GET /reports/cash`, `src/services/report.service.ts`, ruta `reports.routes.ts`; solo ADMIN):
+  - `deposits` = Σ `deposit_amount` de CONFIRMED + COMPLETED (el depósito copiado al reservar: cambiar el depósito no altera meses pasados). `completedServices` = Σ `price_total` de COMPLETED. Además, la cantidad de citas por estado.
+  - **Rango:** `from`/`to` son días de America/Guayaquil (sin horario de verano): `[localDayStartUtc(from), localDayStartUtc(to + 1 día))`. Cada cita cuenta por su `start_at`. Sin parámetros = mes en curso hasta hoy. Máximo 366 días; fechas inválidas, `from > to`, uno solo o parámetro repetido → 422.
+  - Una sola consulta `groupBy(status)`: Postgres suma cada estado en `numeric` y el servicio junta CONFIRMED + COMPLETED con `Prisma.Decimal`. Recién al final se pasa a `number`, redondeado a 2 decimales.
+  - **App:** pestaña "Resumen" (`(manicurist)/(tabs)/reports.tsx`, solo ADMIN con `href: isAdmin ? undefined : null`), por mes con navegación ‹ ›. Muestra los dos montos por separado y las citas por estado.
 - **Store en memoria (sin uso para datos desde P4; se borra en P7):** `src/store/inMemoryStore.ts` guardaba todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
 - El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
@@ -162,8 +167,9 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - Comprobantes huérfanos: si falla el borrado de compensación, solo queda un log (`[vouchers] no se pudo borrar…`); no hay limpieza periódica.
 - **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
 - `apps/mobile/` todavía **no está en git** (untracked).
-- Estado de las pruebas tras P5 (2026-12-02): `npm test` da 114/114 (~90 s). Tras P4 eran 97/97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
-- `npm run lint` (tras P5): 1 error que ya existía, en `voucherOcr.ts` (`holder` sin usar). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
+- Estado de las pruebas tras P6 (2026-12-02): `npm test` da 122/122 (~93 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+- `npm run lint` (tras P6): 1 error que ya existía, en `voucherOcr.ts` (`holder` sin usar). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
+- `npx expo lint` en mobile (tras P6): 45 problemas que ya existían (15 errores, 30 advertencias; p. ej. `import/namespace` en `appointmentNotifications.ts`). P6 no agregó ninguno.
 - Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
 
 ## Convenciones

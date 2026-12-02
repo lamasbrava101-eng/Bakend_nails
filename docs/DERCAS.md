@@ -205,7 +205,10 @@ Respuesta OK: `{ data, meta? }`. Error: `{ error: { code, message, details } }`.
 - `GET /api/v1/inventory/low-stock` — stock crítico.
 
 ### Reportes
-- `GET /api/v1/reports/cash?from=&to=` — cierre de caja / ventas.
+- `GET /api/v1/reports/cash?from=&to=` — cierre de caja / ventas (solo Administradora; implementado en Módulo 5, P6).
+  - `from`/`to`: `YYYY-MM-DD` en hora del estudio (America/Guayaquil); sin ambos = mes en curso. Rango máximo 366 días. Cada cita cuenta por la fecha en que empieza.
+  - Respuesta: `{ from, to, timezone, currency, deposits: { total, count }, completedServices: { total, count }, appointments: { total, byStatus } }`.
+  - `deposits` = suma del depósito **copiado en cada cita** (CONFIRMADA + COMPLETADA); `completedServices` = suma del precio total de las COMPLETADAS. Son montos separados: no se suman entre sí.
 
 ### Administración (Panel Web, rol Administradora)
 - `GET /api/v1/admin/users` — listar usuarios.
