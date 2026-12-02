@@ -107,6 +107,8 @@ enum NailLengthCode {
 }
 
 /// DELETE de la API = borrado lógico (deleted_at): las citas conservan service_id (RN-14).
+/// Efectos: también borrado lógico (el historial muestra sus nombres). Largos: borrado físico
+/// (las citas guardan el código, no una FK) y así el UNIQUE(code) permite volver a crearlos.
 model CatalogService {
   id                 String          @id @default(uuid()) @db.Uuid
   name               String
@@ -118,6 +120,8 @@ model CatalogService {
   baseDurationMin    Int             @map("base_duration_min")
   removalPrice       Decimal         @default(0) @map("removal_price") @db.Decimal(10, 2)
   removalDurationMin Int             @default(0) @map("removal_duration_min")
+  /// Orden de presentación en el catálogo (orden de alta, como antes en memoria).
+  sortOrder          Int             @default(autoincrement()) @map("sort_order")
   active             Boolean         @default(true)
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -134,6 +138,7 @@ model CatalogEffect {
   type        EffectType
   price       Decimal    @db.Decimal(10, 2)
   durationMin Int        @map("duration_min")
+  sortOrder   Int        @default(autoincrement()) @map("sort_order")
   active      Boolean    @default(true)
   imageUrl    String?    @map("image_url")
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -149,10 +154,10 @@ model NailLength {
   label            String
   priceModifier    Decimal        @map("price_modifier") @db.Decimal(10, 2)
   durationModifier Int            @map("duration_modifier")
+  sortOrder        Int            @default(autoincrement()) @map("sort_order")
   active           Boolean        @default(true)
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(3)
 
   @@map("nail_lengths")
 }

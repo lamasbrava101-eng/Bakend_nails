@@ -2,6 +2,7 @@ import { AppError } from '../utils/errors.js';
 import { store } from '../store/inMemoryStore.js';
 import { appointmentRepo } from '../repositories/appointment.repo.js';
 import { catalogRepo } from '../repositories/catalog.repo.js';
+import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
 import { usersRepo } from '../repositories/users.repo.js';
 import { catalogService } from './catalog.service.js';
 import { localTimeToUtc, toStudyDate } from '../utils/time.js';
@@ -10,6 +11,7 @@ import { validateVoucherImage } from '../utils/voucherOcr.js';
 import type {
   AppointmentRecord,
   AppointmentStatus,
+  StudioConfigRecord,
   StudioShiftRecord,
   UserRecord,
 } from '../types/index.js';
@@ -36,8 +38,8 @@ function overlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
   return aStart.getTime() < bEnd.getTime() && bStart.getTime() < aEnd.getTime();
 }
 
-function getActiveShifts(): StudioShiftRecord[] {
-  const shifts = Array.isArray(store.studioConfig.shifts) ? store.studioConfig.shifts : [];
+function getActiveShifts(cfg: StudioConfigRecord): StudioShiftRecord[] {
+  const shifts = Array.isArray(cfg.shifts) ? cfg.shifts : [];
   const active = shifts.filter((s) => s && s.active !== false && /^\d{2}:\d{2}$/.test(s.start) && /^\d{2}:\d{2}$/.test(s.end));
   return active.length > 0
     ? active
@@ -77,8 +79,7 @@ function weekdayOfDate(dateStr: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0..6
 }
 
-function isDateBlocked(date: string): boolean {
-  const cfg = store.studioConfig;
+function isDateBlocked(cfg: StudioConfigRecord, date: string): boolean {
   const workingDays = Array.isArray(cfg.workingDays) && cfg.workingDays.length > 0 ? cfg.workingDays : [1, 2, 3, 4, 5, 6];
   const weekday = weekdayOfDate(date);
   if (!workingDays.includes(weekday)) return true;
@@ -87,17 +88,18 @@ function isDateBlocked(date: string): boolean {
   return false;
 }
 
-function isSlotBlocked(date: string, startTime: string): boolean {
-  const blockedSlots = Array.isArray(store.studioConfig.blockedSlots) ? store.studioConfig.blockedSlots : [];
+function isSlotBlocked(cfg: StudioConfigRecord, date: string, startTime: string): boolean {
+  const blockedSlots = Array.isArray(cfg.blockedSlots) ? cfg.blockedSlots : [];
   return blockedSlots.some((s) => s.date === date && s.startTime === startTime);
 }
 
 export const appointmentService = {
-  availability(date: string, _durationMin?: number): AvailabilityResponse {
+  async availability(date: string, _durationMin?: number): Promise<AvailabilityResponse> {
     expirePendingAppointments();
-    const shifts = getActiveShifts();
+    const cfg = await studioConfigRepo.get();
+    const shifts = getActiveShifts(cfg);
 
-    if (isDateBlocked(date)) {
+    if (isDateBlocked(cfg, date)) {
       const blocks: AvailabilityBlock[] = shifts.map((shift) => {
         const win = shiftWindow(date, shift);
         const label = shift.label?.trim() || `${shift.start} - ${shift.end}`;
@@ -139,7 +141,7 @@ export const appointmentService = {
         const aEnd = new Date(a.endAt);
         return overlap(win.start, win.end, aStart, aEnd);
       });
-      const slotBlocked = isSlotBlocked(date, shift.start);
+      const slotBlocked = isSlotBlocked(cfg, date, shift.start);
       return {
         start: shift.start,
         end: shift.end,
@@ -156,12 +158,13 @@ export const appointmentService = {
   async create(input: CreateAppointmentInput): Promise<AppointmentRecord> {
     expirePendingAppointments();
 
-    const service = catalogRepo.findService(input.serviceId);
+    const cfg = await studioConfigRepo.get();
+    const service = await catalogRepo.findService(input.serviceId);
     if (!service || !service.active) {
       throw new AppError('NOT_FOUND', 404, 'Service not found');
     }
 
-    const quote = catalogService.quote({
+    const quote = await catalogService.quote({
       serviceId: input.serviceId,
       length: input.length,
       effectIds: input.effectIds ?? [],
@@ -175,8 +178,8 @@ export const appointmentService = {
 
     // Turnos fijos: la cita debe coincidir con un bloque configurado para ese día y reservar el bloque completo
     const dateStr = toStudyDate(start);
-    const shifts = getActiveShifts();
-    if (isDateBlocked(dateStr)) {
+    const shifts = getActiveShifts(cfg);
+    if (isDateBlocked(cfg, dateStr)) {
       throw new AppError('VALIDATION_ERROR', 422, 'No hay atención disponible en esta fecha. Por favor selecciona otra fecha.');
     }
 
@@ -186,7 +189,7 @@ export const appointmentService = {
     if (!matchedShift || !matchedShift.win) {
       throw new AppError('VALIDATION_ERROR', 422, 'El horario seleccionado no corresponde a un turno disponible.');
     }
-    if (isSlotBlocked(dateStr, matchedShift.shift.start)) {
+    if (isSlotBlocked(cfg, dateStr, matchedShift.shift.start)) {
       throw new AppError('VALIDATION_ERROR', 422, 'El turno seleccionado no está disponible. Por favor elige otro horario.');
     }
     const end = matchedShift.win.end;
@@ -206,7 +209,7 @@ export const appointmentService = {
     let voucherUrl: string | null = null;
     let voucherUploadedAt: string | null = null;
     if (voucherInput) {
-      const ocr = await validateVoucherImage(voucherInput, store.studioConfig);
+      const ocr = await validateVoucherImage(voucherInput, cfg);
       if (!ocr.ok) {
         throw new AppError('VALIDATION_ERROR', 400, ocr.message);
       }
@@ -262,7 +265,7 @@ export const appointmentService = {
     const url = (body.voucherUrl ?? body.voucherData ?? '').trim();
     if (!url) throw new AppError('VALIDATION_ERROR', 422, 'voucherUrl or voucherData required');
 
-    const ocr = await validateVoucherImage(url, store.studioConfig);
+    const ocr = await validateVoucherImage(url, await studioConfigRepo.get());
     if (!ocr.ok) {
       throw new AppError('VALIDATION_ERROR', 400, ocr.message);
     }

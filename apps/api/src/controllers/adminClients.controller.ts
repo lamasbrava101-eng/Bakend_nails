@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { usersRepo } from '../repositories/users.repo.js';
 import { techSheetsRepo } from '../repositories/techSheets.repo.js';
 import { store } from '../store/inMemoryStore.js';
+import { catalogRepo } from '../repositories/catalog.repo.js';
 import { toStudyDate, studyMinutesOfDay } from '../utils/time.js';
 import type { AppointmentRecord, UserRecord } from '../types/index.js';
 
@@ -38,17 +39,15 @@ function matchesClient(appt: AppointmentRecord, user: UserRecord): boolean {
   return false;
 }
 
-function buildHistoryItem(appt: AppointmentRecord) {
+function buildHistoryItem(appt: AppointmentRecord, lengthLabels: Map<string, string>, effectNames: Map<string, string>) {
   const start = new Date(appt.startAt);
   const end = new Date(appt.endAt);
   const date = toStudyDate(start);
   const startTime = hhmmFromStudyMinutes(studyMinutesOfDay(start));
   const endTime = hhmmFromStudyMinutes(studyMinutesOfDay(end));
-  const lengthName = store.nailLengths.get([...store.nailLengths.values()].find((l) => l.code === appt.length)?.id ?? '')?.label
-    ?? [...store.nailLengths.values()].find((l) => l.code === appt.length)?.label
-    ?? appt.length;
+  const lengthName = lengthLabels.get(appt.length) ?? appt.length;
   const addons = (appt.effectIds || [])
-    .map((id) => store.catalogEffects.get(id)?.name)
+    .map((id) => effectNames.get(id))
     .filter((n): n is string => Boolean(n));
   return {
     id: appt.id,
@@ -73,6 +72,9 @@ export const adminClientsController = {
     try {
       const clients = await usersRepo.listClients();
       const allAppointments = [...store.appointments.values()];
+      // Catálogo para el historial: largos (incluye inactivos) y nombres de efectos (incluye borrados)
+      const lengthLabels = new Map((await catalogRepo.listLengths(true)).map((l) => [l.code, l.label] as const));
+      const effectNames = await catalogRepo.effectNamesByIds(allAppointments.flatMap((a) => a.effectIds ?? []));
       const data = await Promise.all(
         clients.map(async (u) => {
           const sheet = await techSheetsRepo.findByClient(u.id);
@@ -91,7 +93,7 @@ export const adminClientsController = {
             allergies: sheet?.allergies ?? null,
             totalAppointments,
             confirmedOrCompletedCount,
-            history: sorted.map(buildHistoryItem),
+            history: sorted.map((a) => buildHistoryItem(a, lengthLabels, effectNames)),
           };
         }),
       );

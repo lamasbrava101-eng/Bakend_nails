@@ -2,19 +2,19 @@ import { AppError } from '../utils/errors.js';
 import { catalogRepo } from '../repositories/catalog.repo.js';
 
 export const catalogService = {
-  quote(input: { serviceId: string; length: string; effectIds: string[]; includeRemoval: boolean }) {
-    const service = catalogRepo.findService(input.serviceId);
+  async quote(input: { serviceId: string; length: string; effectIds: string[]; includeRemoval: boolean }) {
+    const service = await catalogRepo.findService(input.serviceId);
     if (!service || !service.active) {
       throw new AppError('NOT_FOUND', 404, 'Service not found');
     }
-    const length = catalogRepo.findLengthByCode(input.length);
+    const length = await catalogRepo.findLengthByCode(input.length);
     if (!length || !length.active) {
       throw new AppError('VALIDATION_ERROR', 422, 'Invalid nail length');
     }
 
     const selectedEffects = [];
     for (const id of input.effectIds) {
-      const eff = catalogRepo.findEffect(id);
+      const eff = await catalogRepo.findEffect(id);
       if (!eff || !eff.active) {
         throw new AppError('VALIDATION_ERROR', 422, 'Invalid effect id');
       }
@@ -32,8 +32,8 @@ export const catalogService = {
         removalPrice = service.removalPrice ?? 0;
         removalDuration = service.removalDurationMin ?? 0;
       } else {
-        const removal = catalogRepo.listEffects('REMOVAL', false)[0]
-          ?? catalogRepo.listEffects('REMOVAL', true)[0];
+        const removal = (await catalogRepo.listEffects('REMOVAL', false))[0]
+          ?? (await catalogRepo.listEffects('REMOVAL', true))[0];
         if (removal) {
           removalPrice = removal.price;
           removalDuration = removal.durationMin;

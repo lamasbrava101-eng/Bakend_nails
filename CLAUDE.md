@@ -64,6 +64,12 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 `routes → controllers → services → repositories → store`. Todo montado en `src/app.ts` bajo `/api/v1`.
 
 - **Ya en PostgreSQL (P2):** usuarias, refresh tokens, códigos de recuperación y ficha técnica (repositorios con `getPrisma()` y mapeo en `src/db/mappers.ts`). Los mapas de usuarias del store en memoria quedan sin uso hasta P7.
+- **Ya en PostgreSQL (P3):** catálogo (`catalog.repo.ts`, ahora **async**) y configuración del estudio (`studioConfig.repo.ts`).
+  - **Catálogo:** el orden lo da `sort_order` (orden de alta). Servicios y efectos usan borrado lógico: no se listan ni se cotizan, pero el historial los conserva (`effectNamesByIds` incluye borrados). Los largos se borran físicamente y un código duplicado da 409.
+  - **Configuración:** se lee de Postgres en cada petición, sin caché (decisión de la usuaria: con varias instancias, un bloqueo debe aplicarse de inmediato). Se carga **una vez por operación** y se pasa como parámetro (`getActiveShifts(cfg)`, `isDateBlocked(cfg, …)`, `loadSalonLocation()`). `update()` usa `SELECT … FOR UPDATE` para que guardados simultáneos no se pisen.
+  - `normalizeStudioConfig` vive en `src/domain/studioConfig.ts`, movido tal cual; ese archivo desactiva `no-explicit-any` hasta que se tipe.
+  - **Semillas:** cada tabla del catálogo solo se siembra si está **vacía**, así lo borrado no reaparece. En producción, la configuración se siembra **sin** la cuenta bancaria de demostración.
+- **Cuidado con async:** `tsc` no detecta `res.json({ data: promesa })` ni `if (!promesa)`. Al volver async un repositorio, revisar a mano cada llamada (`grep` de `repo.` sin `await`).
 - **Persistencia actual del resto (a reemplazar en P3–P4):** `src/store/inMemoryStore.ts` guarda todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
 - El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
@@ -132,7 +138,7 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
 - `apps/mobile/` todavía **no está en git** (untracked).
 - Estado de las pruebas tras P0 (2026-12-02): `npm test` da 62/62 en verde. La prueba `it.fails` de concurrencia RN-04 en `m2-booking.contract.test.ts` falla a propósito: hoy se crean 20 de 20 citas. En P4 se cambia a `it(...)`.
-- `npm run lint` da 11 errores que ya existían en `src`: 8 en `inMemoryStore.ts` (se borra en P7), 2 en `appointment.service.ts` (se reescribe en P4) y 1 en `voucherOcr.ts`. Las pruebas no tienen errores de lint.
+- `npm run lint` (tras P3): 3 errores que ya existían, 2 en `appointment.service.ts` (se reescribe en P4) y 1 en `voucherOcr.ts`. Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron. Pruebas tras P3: 84/84.
 - Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
 
 ## Convenciones

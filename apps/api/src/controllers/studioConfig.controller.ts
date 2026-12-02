@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { store } from '../store/inMemoryStore.js';
+import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
 import type { StudioConfigRecord } from '../types/index.js';
 
 function toPublicStudioConfig(config: StudioConfigRecord) {
@@ -16,7 +16,7 @@ function canViewPrivateConfig(req: Request): boolean {
 export const studioConfigController = {
   async get(req: Request, res: Response, next: NextFunction) {
     try {
-      const config = store.studioConfig;
+      const config = await studioConfigRepo.get();
       const data = canViewPrivateConfig(req) ? config : toPublicStudioConfig(config);
       res.status(200).json({ data });
     } catch (e) {
@@ -26,9 +26,9 @@ export const studioConfigController = {
   async update(req: Request, res: Response, next: NextFunction) {
     try {
       const patch = req.body ?? {};
-      store.studioConfig = { ...store.studioConfig, ...patch };
+      const saved = await studioConfigRepo.update(patch);
       // Respuesta completa para gestión autorizada (ADMIN/MANICURIST)
-      res.status(200).json({ data: store.studioConfig });
+      res.status(200).json({ data: saved });
     } catch (e) {
       next(e);
     }

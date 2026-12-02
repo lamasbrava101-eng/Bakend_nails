@@ -8,7 +8,7 @@ async function main(): Promise<void> {
   // Siembra idempotente (solo crea lo que falta). Falla rápido si la BD no responde.
   const seeded = await seedAll();
   // eslint-disable-next-line no-console
-  console.log(`[seed] usuarias creadas: ${seeded.users}`);
+  console.log(`[seed] creados -> usuarias: ${seeded.users}, servicios: ${seeded.services}, efectos: ${seeded.effects}, largos: ${seeded.lengths}, configuración: ${seeded.studioConfig ? "sí" : "no"}`);
 
   const app = createApp();
   const server = app.listen(env.port, '0.0.0.0', () => {

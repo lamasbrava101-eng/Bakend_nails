@@ -1,5 +1,6 @@
 import { store } from '../store/inMemoryStore.js';
 import { appointmentRepo } from '../repositories/appointment.repo.js';
+import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
 import { studyMinutesOfDay } from '../utils/time.js';
 import { sendWhatsAppReminder } from './whatsapp.service.js';
 import type { AppointmentRecord } from '../types/index.js';
@@ -47,8 +48,9 @@ function eligibleFor1hReminder(appt: AppointmentRecord, nowMs: number): boolean 
 
 export async function processWhatsApp1hReminders(): Promise<void> {
   const nowMs = Date.now();
-  const config = store.studioConfig;
   const candidates = [...store.appointments.values()].filter((a) => eligibleFor1hReminder(a, nowMs));
+  if (candidates.length === 0) return;
+  const config = await studioConfigRepo.get(); // teléfonos de WhatsApp del estudio
 
   for (const appt of candidates) {
     // Re-check idempotency (in case of overlapping runs)

@@ -30,7 +30,7 @@ export const catalogController = {
         req.query.includeInactive === '1' ||
         req.query.all === 'true' ||
         req.query.all === '1';
-      const services = catalogRepo.listServices(category, includeInactive);
+      const services = await catalogRepo.listServices(category, includeInactive);
       res.status(200).json({ data: services });
     } catch (e) {
       next(e);
@@ -52,7 +52,7 @@ export const catalogController = {
         req.query.includeInactive === '1' ||
         req.query.all === 'true' ||
         req.query.all === '1';
-      const effects = catalogRepo.listEffects(type, includeInactive);
+      const effects = await catalogRepo.listEffects(type, includeInactive);
       res.status(200).json({ data: effects });
     } catch (e) {
       next(e);
@@ -61,7 +61,7 @@ export const catalogController = {
 
   async listLengths(_req: Request, res: Response, next: NextFunction) {
     try {
-      const lengths = catalogRepo.listLengths();
+      const lengths = await catalogRepo.listLengths();
       res.status(200).json({ data: lengths });
     } catch (e) {
       next(e);
@@ -70,7 +70,7 @@ export const catalogController = {
 
   async quote(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = catalogService.quote(req.body);
+      const result = await catalogService.quote(req.body);
       res.status(200).json({ data: result });
     } catch (e) {
       next(e);
@@ -81,7 +81,7 @@ export const catalogController = {
   async createService(req: Request, res: Response, next: NextFunction) {
     try {
       const input = createServiceSchema.parse(req.body);
-      const created = catalogRepo.createService(input);
+      const created = await catalogRepo.createService(input);
       res.status(201).json({ data: created });
     } catch (e) {
       next(e);
@@ -91,7 +91,7 @@ export const catalogController = {
     try {
       const id = req.params.id;
       const patch = updateServiceSchema.parse(req.body);
-      const updated = catalogRepo.updateService(id, patch);
+      const updated = await catalogRepo.updateService(id, patch);
       if (!updated) throw new AppError('NOT_FOUND', 404, 'Service not found');
       res.status(200).json({ data: updated });
     } catch (e) {
@@ -100,7 +100,7 @@ export const catalogController = {
   },
   async deleteService(req: Request, res: Response, next: NextFunction) {
     try {
-      const ok = catalogRepo.deleteService(req.params.id);
+      const ok = await catalogRepo.deleteService(req.params.id);
       if (!ok) throw new AppError('NOT_FOUND', 404, 'Service not found');
       res.status(200).json({ data: null });
     } catch (e) {
@@ -112,7 +112,7 @@ export const catalogController = {
   async createEffect(req: Request, res: Response, next: NextFunction) {
     try {
       const input = createEffectSchema.parse(req.body);
-      const created = catalogRepo.createEffect(input);
+      const created = await catalogRepo.createEffect(input);
       res.status(201).json({ data: created });
     } catch (e) {
       next(e);
@@ -121,7 +121,7 @@ export const catalogController = {
   async updateEffect(req: Request, res: Response, next: NextFunction) {
     try {
       const patch = updateEffectSchema.parse(req.body);
-      const updated = catalogRepo.updateEffect(req.params.id, patch);
+      const updated = await catalogRepo.updateEffect(req.params.id, patch);
       if (!updated) throw new AppError('NOT_FOUND', 404, 'Effect not found');
       res.status(200).json({ data: updated });
     } catch (e) {
@@ -130,7 +130,7 @@ export const catalogController = {
   },
   async deleteEffect(req: Request, res: Response, next: NextFunction) {
     try {
-      const ok = catalogRepo.deleteEffect(req.params.id);
+      const ok = await catalogRepo.deleteEffect(req.params.id);
       if (!ok) throw new AppError('NOT_FOUND', 404, 'Effect not found');
       res.status(200).json({ data: null });
     } catch (e) {
@@ -142,7 +142,7 @@ export const catalogController = {
   async createLength(req: Request, res: Response, next: NextFunction) {
     try {
       const input = createLengthSchema.parse(req.body);
-      const created = catalogRepo.createLength(input);
+      const created = await catalogRepo.createLength(input);
       res.status(201).json({ data: created });
     } catch (e) {
       next(e);
@@ -151,7 +151,7 @@ export const catalogController = {
   async updateLength(req: Request, res: Response, next: NextFunction) {
     try {
       const patch = updateLengthSchema.parse(req.body);
-      const updated = catalogRepo.updateLength(req.params.id, patch);
+      const updated = await catalogRepo.updateLength(req.params.id, patch);
       if (!updated) throw new AppError('NOT_FOUND', 404, 'Length not found');
       res.status(200).json({ data: updated });
     } catch (e) {
@@ -160,7 +160,7 @@ export const catalogController = {
   },
   async deleteLength(req: Request, res: Response, next: NextFunction) {
     try {
-      const ok = catalogRepo.deleteLength(req.params.id);
+      const ok = await catalogRepo.deleteLength(req.params.id);
       if (!ok) throw new AppError('NOT_FOUND', 404, 'Length not found');
       res.status(200).json({ data: null });
     } catch (e) {
