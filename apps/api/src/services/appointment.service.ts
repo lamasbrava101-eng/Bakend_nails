@@ -1,6 +1,5 @@
 import { AppError } from '../utils/errors.js';
-import { store } from '../store/inMemoryStore.js';
-import { appointmentRepo } from '../repositories/appointment.repo.js';
+import { ACTIVE_STATUSES, appointmentRepo, type AppointmentPatch } from '../repositories/appointment.repo.js';
 import { catalogRepo } from '../repositories/catalog.repo.js';
 import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
 import { usersRepo } from '../repositories/users.repo.js';
@@ -9,29 +8,39 @@ import { localTimeToUtc, toStudyDate } from '../utils/time.js';
 import { normalizePhoneE164 } from '../utils/phone.js';
 import { validateVoucherImage } from '../utils/voucherOcr.js';
 import type {
+  AppointmentLogRecord,
   AppointmentRecord,
   AppointmentStatus,
   StudioConfigRecord,
   StudioShiftRecord,
-  UserRecord,
 } from '../types/index.js';
 import type { CreateAppointmentInput } from '../validators/appointment.validators.js';
 
-const ACTIVE_STATUSES: AppointmentStatus[] = ['PENDING_PAYMENT', 'CONFIRMED'];
+const PENDING_PAYMENT_TTL_MS = 15 * 60 * 1000;
 
-export function expirePendingAppointments(): void {
-  const now = Date.now();
-  const cutoff = 15 * 60 * 1000;
-  for (const appt of store.appointments.values()) {
-    if (appt.deletedAt) continue;
-    if (appt.status !== 'PENDING_PAYMENT') continue;
-    if (appt.voucherUploadedAt) continue;
-    const created = new Date(appt.createdAt).getTime();
-    if (now - created > cutoff) {
-      appt.status = 'EXPIRED';
-      store.appointments.set(appt.id, appt);
-    }
-  }
+/** RN-05: PENDING_PAYMENT sin comprobante por más de 15 min -> EXPIRED (un solo UPDATE condicionado). */
+export async function expirePendingAppointments(): Promise<number> {
+  return appointmentRepo.expirePending(new Date(Date.now() - PENDING_PAYMENT_TTL_MS));
+}
+
+/**
+ * Un cambio de estado no se aplicó (la cita no existe o ya no está en el estado esperado).
+ * Se vuelve a leer para responder igual que antes: 404 si no existe, 409 si el estado no lo permite.
+ */
+async function transitionFailed(id: string): Promise<never> {
+  const current = await appointmentRepo.find(id);
+  if (!current) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+  throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
+}
+
+async function requireTransition(
+  id: string,
+  from: AppointmentStatus[],
+  patch: AppointmentPatch,
+  logNote?: string,
+): Promise<AppointmentRecord> {
+  const updated = await appointmentRepo.transition(id, from, patch, logNote);
+  return updated ?? transitionFailed(id);
 }
 
 function overlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
@@ -95,7 +104,7 @@ function isSlotBlocked(cfg: StudioConfigRecord, date: string, startTime: string)
 
 export const appointmentService = {
   async availability(date: string, _durationMin?: number): Promise<AvailabilityResponse> {
-    expirePendingAppointments();
+    await expirePendingAppointments();
     const cfg = await studioConfigRepo.get();
     const shifts = getActiveShifts(cfg);
 
@@ -119,9 +128,16 @@ export const appointmentService = {
       };
     }
 
-    const activeAppointments = [...store.appointments.values()].filter(
-      (a) => !a.deletedAt && ACTIVE_STATUSES.includes(a.status),
-    );
+    // Una sola consulta: citas activas que tocan el rango cubierto por los turnos del día
+    const windows = shifts
+      .map((shift) => shiftWindow(date, shift))
+      .filter((w): w is { start: Date; end: Date } => Boolean(w));
+    const activeAppointments = windows.length
+      ? await appointmentRepo.listActiveOverlapping(
+          new Date(Math.min(...windows.map((w) => w.start.getTime()))),
+          new Date(Math.max(...windows.map((w) => w.end.getTime()))),
+        )
+      : [];
 
     const blocks = shifts.map((shift) => {
       const win = shiftWindow(date, shift);
@@ -136,11 +152,9 @@ export const appointmentService = {
           available: false,
         };
       }
-      const conflicts = activeAppointments.some((a) => {
-        const aStart = new Date(a.startAt);
-        const aEnd = new Date(a.endAt);
-        return overlap(win.start, win.end, aStart, aEnd);
-      });
+      const conflicts = activeAppointments.some((a) =>
+        overlap(win.start, win.end, new Date(a.startAt), new Date(a.endAt)),
+      );
       const slotBlocked = isSlotBlocked(cfg, date, shift.start);
       return {
         start: shift.start,
@@ -156,7 +170,7 @@ export const appointmentService = {
   },
 
   async create(input: CreateAppointmentInput): Promise<AppointmentRecord> {
-    expirePendingAppointments();
+    await expirePendingAppointments();
 
     const cfg = await studioConfigRepo.get();
     const service = await catalogRepo.findService(input.serviceId);
@@ -194,32 +208,37 @@ export const appointmentService = {
     }
     const end = matchedShift.win.end;
 
-    const active = [...store.appointments.values()].filter(
-      (a) => !a.deletedAt && ACTIVE_STATUSES.includes(a.status),
-    );
-    for (const a of active) {
-      const aStart = new Date(a.startAt);
-      const aEnd = new Date(a.endAt);
-      if (overlap(start, end, aStart, aEnd)) {
-        throw new AppError('APPOINTMENT_OVERLAP', 409, 'Appointment overlaps an existing booking');
-      }
+    // Chequeo temprano: evita correr el OCR si el turno ya está ocupado. NO es la garantía de RN-04:
+    // entre este chequeo y el INSERT otra reserva puede ganar; ahí decide la restricción EXCLUDE de la BD.
+    if ((await appointmentRepo.listActiveOverlapping(start, end)).length > 0) {
+      throw new AppError('APPOINTMENT_OVERLAP', 409, 'Appointment overlaps an existing booking');
     }
 
+    // clientId es una columna uuid con FK a users: un id inexistente daría 500, así que se rechaza con 422.
+    // (Que se acepte sin sesión sigue pendiente para P5.)
+    let clientId: string | null = null;
+    if (input.clientId) {
+      const owner = await usersRepo.findById(input.clientId);
+      if (!owner || owner.deletedAt) throw new AppError('VALIDATION_ERROR', 422, 'Invalid clientId');
+      clientId = owner.id;
+    }
+
+    // OCR fuera de cualquier transacción: tarda segundos y no debe retener bloqueos.
     const voucherInput = (input.voucherData ?? input.voucherUrl ?? '').trim();
     let voucherUrl: string | null = null;
-    let voucherUploadedAt: string | null = null;
+    let voucherUploadedAt: Date | null = null;
     if (voucherInput) {
       const ocr = await validateVoucherImage(voucherInput, cfg);
       if (!ocr.ok) {
         throw new AppError('VALIDATION_ERROR', 400, ocr.message);
       }
       voucherUrl = voucherInput;
-      voucherUploadedAt = new Date().toISOString();
+      voucherUploadedAt = new Date();
     }
 
-    const rec: AppointmentRecord = {
-      id: store.newId(),
-      clientId: (input as any).clientId ?? null,
+    // RN-04: si otra reserva ocupó el turno mientras corría el OCR, la BD responde 23P01 -> 409.
+    return appointmentRepo.create({
+      clientId,
       clientName: input.clientName,
       clientPhone: normalizePhoneE164(input.clientPhone) || input.clientPhone,
       clientEmail: String(input.clientEmail || '').trim().toLowerCase(),
@@ -228,33 +247,26 @@ export const appointmentService = {
       length: input.length,
       effectIds: input.effectIds ?? [],
       includeRemoval: input.includeRemoval ?? false,
-      startAt: start.toISOString(),
-      endAt: end.toISOString(),
+      startAt: start,
+      endAt: end,
       durationMin: quote.durationMin,
       priceTotal: quote.priceTotal,
-      status: 'PENDING_PAYMENT',
+      depositAmount: cfg.depositAmount, // copiado al reservar: base del resumen de ingresos (P6)
       voucherUrl,
       voucherUploadedAt,
-      remindedAt: null,
-      reminder1hSentAt: null,
-      reminder1hStatus: null,
-      createdAt: new Date().toISOString(),
-      deletedAt: null,
-    };
-    appointmentRepo.create(rec);
-    return rec;
+    });
   },
 
-  get(id: string): AppointmentRecord {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
+  async get(id: string): Promise<AppointmentRecord> {
+    await expirePendingAppointments();
+    const appt = await appointmentRepo.find(id);
     if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     return appt;
   },
 
   async uploadVoucher(id: string, body: { voucherUrl?: string; voucherData?: string }): Promise<AppointmentRecord> {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
+    await expirePendingAppointments();
+    const appt = await appointmentRepo.find(id);
     if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     if (appt.status === 'EXPIRED') {
       throw new AppError('APPOINTMENT_EXPIRED', 409, 'Appointment expired');
@@ -270,22 +282,26 @@ export const appointmentService = {
       throw new AppError('VALIDATION_ERROR', 400, ocr.message);
     }
 
-    const updated = appointmentRepo.update(id, {
+    // El OCR tarda: la cita pudo expirar o cancelarse mientras tanto. Solo se guarda si sigue activa.
+    const updated = await appointmentRepo.transition(id, ACTIVE_STATUSES, {
       voucherUrl: url,
       voucherUploadedAt: new Date().toISOString(),
     });
-    if (!updated) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    return updated;
+    if (updated) return updated;
+    const current = await appointmentRepo.find(id);
+    if (!current) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+    if (current.status === 'EXPIRED') throw new AppError('APPOINTMENT_EXPIRED', 409, 'Appointment expired');
+    throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
   },
 
-  adminList(filter?: { status?: AppointmentStatus; from?: string; to?: string }): AppointmentRecord[] {
-    expirePendingAppointments();
+  async adminList(filter?: { status?: AppointmentStatus; from?: string; to?: string }): Promise<AppointmentRecord[]> {
+    await expirePendingAppointments();
     return appointmentRepo.list(filter);
   },
 
-  listForStaff(filter?: { status?: AppointmentStatus; date?: string }): AppointmentRecord[] {
-    expirePendingAppointments();
-    const items = appointmentRepo.list({ status: filter?.status });
+  async listForStaff(filter?: { status?: AppointmentStatus; date?: string }): Promise<AppointmentRecord[]> {
+    await expirePendingAppointments();
+    const items = await appointmentRepo.list({ status: filter?.status });
     if (filter?.date && /^\d{4}-\d{2}-\d{2}$/.test(filter.date)) {
       return items
         .filter((a) => toStudyDate(new Date(a.startAt)) === filter.date)
@@ -294,48 +310,30 @@ export const appointmentService = {
     return items.sort((a, b) => a.startAt.localeCompare(b.startAt));
   },
 
-  approve(id: string): AppointmentRecord {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
-    if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    if (appt.status !== 'PENDING_PAYMENT') {
-      throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
-    }
-    const updated = appointmentRepo.update(id, { status: 'CONFIRMED' });
-    if (!updated) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    return updated;
+  async approve(id: string): Promise<AppointmentRecord> {
+    await expirePendingAppointments();
+    return requireTransition(id, ['PENDING_PAYMENT'], { status: 'CONFIRMED' });
   },
 
-  reject(id: string): AppointmentRecord {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
-    if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    if (appt.status !== 'PENDING_PAYMENT') {
-      throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
-    }
-    const updated = appointmentRepo.update(id, { status: 'CANCELLED' });
-    if (!updated) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    return updated;
+  async reject(id: string): Promise<AppointmentRecord> {
+    await expirePendingAppointments();
+    return requireTransition(id, ['PENDING_PAYMENT'], { status: 'CANCELLED' });
   },
 
-  complete(
+  async complete(
     id: string,
     payload?: { workNotes?: string; attendedShift?: string; attendedAt?: string },
     actor?: { userId: string; role: 'ADMIN' | 'MANICURIST' },
-  ): AppointmentRecord {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
-    if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    if (appt.status === 'CANCELLED' || appt.status === 'EXPIRED') {
-      throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
-    }
-    if (appt.status !== 'CONFIRMED') {
-      throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
-    }
+  ): Promise<AppointmentRecord> {
+    await expirePendingAppointments();
     const workNotes = payload?.workNotes?.trim() || null;
     const attendedShift = payload?.attendedShift?.trim() || null;
     const attendedAt = payload?.attendedAt?.trim() || new Date().toISOString();
-    const updated = appointmentRepo.update(id, {
+    // attended_at es timestamptz: una fecha inválida daría 500
+    if (isNaN(new Date(attendedAt).getTime())) {
+      throw new AppError('VALIDATION_ERROR', 422, 'Invalid attendedAt');
+    }
+    return requireTransition(id, ['CONFIRMED'], {
       status: 'COMPLETED',
       workNotes,
       attendedShift,
@@ -343,32 +341,15 @@ export const appointmentService = {
       completedByUserId: actor?.userId ?? null,
       completedByRole: actor?.role ?? null,
     });
-    if (!updated) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    return updated;
   },
 
-  cancel(id: string, reason?: string): AppointmentRecord {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
-    if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    if (appt.status !== 'PENDING_PAYMENT' && appt.status !== 'CONFIRMED') {
-      throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
-    }
-    const updated = appointmentRepo.update(id, { status: 'CANCELLED' });
-    if (!updated) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    if (reason) {
-      appointmentRepo.addLog({
-        id: store.newId(),
-        appointmentId: id,
-        note: `Cancelled: ${reason}`,
-        createdAt: new Date().toISOString(),
-      });
-    }
-    return updated;
+  async cancel(id: string, reason?: string): Promise<AppointmentRecord> {
+    await expirePendingAppointments();
+    return requireTransition(id, ACTIVE_STATUSES, { status: 'CANCELLED' }, reason ? `Cancelled: ${reason}` : undefined);
   },
 
   async listForClient(userId: string): Promise<AppointmentRecord[]> {
-    expirePendingAppointments();
+    await expirePendingAppointments();
     const user = await usersRepo.findById(userId);
     if (!user || user.deletedAt) throw new AppError('NOT_FOUND', 404, 'User not found');
 
@@ -387,14 +368,14 @@ export const appointmentService = {
       return emailMatch || phoneMatch;
     };
 
-    return [...store.appointments.values()]
+    return (await appointmentRepo.listOwnedOrUnassigned(userId))
       .filter(matchesClientOwner)
       .sort((a, b) => a.startAt.localeCompare(b.startAt));
   },
 
   async cancelForClient(userId: string, id: string, reason?: string): Promise<AppointmentRecord> {
-    expirePendingAppointments();
-    const appt = appointmentRepo.find(id);
+    await expirePendingAppointments();
+    const appt = await appointmentRepo.find(id);
     if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
 
     const mine = (await this.listForClient(userId)).some((a) => a.id === id);
@@ -410,36 +391,23 @@ export const appointmentService = {
       throw new AppError('CANCEL_NOT_ALLOWED', 409, 'Solo puedes cancelar citas próximas antes de la hora de inicio.');
     }
 
-    const updated = appointmentRepo.update(id, { status: 'CANCELLED' });
-    if (!updated) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    if (reason) {
-      appointmentRepo.addLog({
-        id: store.newId(),
-        appointmentId: id,
-        note: `Cancelled by client: ${reason}`,
-        createdAt: new Date().toISOString(),
-      });
-    }
-    return updated;
+    return requireTransition(
+      id,
+      ACTIVE_STATUSES,
+      { status: 'CANCELLED' },
+      reason ? `Cancelled by client: ${reason}` : undefined,
+    );
   },
 
-  addLog(id: string, note: string): ReturnType<typeof appointmentRepo.addLog> {
-    const appt = appointmentRepo.find(id);
+  async addLog(id: string, note: string): Promise<AppointmentLogRecord> {
+    const appt = await appointmentRepo.find(id);
     if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
-    const log = {
-      id: store.newId(),
-      appointmentId: id,
-      note,
-      createdAt: new Date().toISOString(),
-    };
-    return appointmentRepo.addLog(log);
+    return appointmentRepo.addLog(id, note);
   },
 
-  logs(id: string): ReturnType<typeof appointmentRepo.logs> {
-    const appt = appointmentRepo.find(id);
+  async logs(id: string): Promise<AppointmentLogRecord[]> {
+    const appt = await appointmentRepo.find(id);
     if (!appt) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     return appointmentRepo.logs(id);
   },
 };
-
-// slotDate eliminado: la disponibilidad ahora usa turnos fijos configurados en studio-config.

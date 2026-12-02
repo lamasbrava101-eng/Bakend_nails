@@ -76,7 +76,7 @@ export const appointmentController = {
     try {
       const status = typeof req.query.status === 'string' ? (req.query.status as AppointmentStatus) : undefined;
       const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-      const data = appointmentService.listForStaff({ status, date });
+      const data = await appointmentService.listForStaff({ status, date });
       const forceReveal = isStaffRole(req.user?.role);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: data.map((a) => withSalonLocation(a, loc, { forceReveal })) });
@@ -87,7 +87,7 @@ export const appointmentController = {
 
   async get(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = appointmentService.get(req.params.id);
+      const appt = await appointmentService.get(req.params.id);
       const forceReveal = isStaffRole(req.user?.role);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: withSalonLocation(appt, loc, { forceReveal }) });
@@ -111,7 +111,7 @@ export const appointmentController = {
       const status = req.query.status as string | undefined;
       const from = req.query.from as string | undefined;
       const to = req.query.to as string | undefined;
-      const data = appointmentService.adminList({ status: status as AppointmentStatus | undefined, from, to });
+      const data = await appointmentService.adminList({ status: status as AppointmentStatus | undefined, from, to });
       const forceReveal = isStaffRole(req.user?.role);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: data.map((a) => withSalonLocation(a, loc, { forceReveal })) });
@@ -122,7 +122,7 @@ export const appointmentController = {
 
   async approve(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = appointmentService.approve(req.params.id);
+      const appt = await appointmentService.approve(req.params.id);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: withSalonLocation(appt, loc) });
     } catch (e) {
@@ -132,7 +132,7 @@ export const appointmentController = {
 
   async reject(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = appointmentService.reject(req.params.id);
+      const appt = await appointmentService.reject(req.params.id);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: withSalonLocation(appt, loc) });
     } catch (e) {
@@ -145,7 +145,7 @@ export const appointmentController = {
       const actor = isStaffRole(req.user?.role) && req.user?.id
         ? { userId: req.user.id, role: req.user.role as 'ADMIN' | 'MANICURIST' }
         : undefined;
-      const appt = appointmentService.complete(req.params.id, req.body ?? {}, actor);
+      const appt = await appointmentService.complete(req.params.id, req.body ?? {}, actor);
       const forceReveal = isStaffRole(req.user?.role);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: withSalonLocation(appt, loc, { forceReveal }) });
@@ -156,7 +156,7 @@ export const appointmentController = {
 
   async cancel(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = appointmentService.cancel(req.params.id, req.body?.reason);
+      const appt = await appointmentService.cancel(req.params.id, req.body?.reason);
       const forceReveal = isStaffRole(req.user?.role);
       const loc = await loadSalonLocation();
       res.status(200).json({ data: withSalonLocation(appt, loc, { forceReveal }) });
@@ -192,7 +192,7 @@ export const appointmentController = {
 
   async addLog(req: Request, res: Response, next: NextFunction) {
     try {
-      const log = appointmentService.addLog(req.params.id, req.body.note);
+      const log = await appointmentService.addLog(req.params.id, req.body.note);
       res.status(201).json({ data: log });
     } catch (e) {
       next(e);
@@ -201,7 +201,7 @@ export const appointmentController = {
 
   async logs(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = appointmentService.logs(req.params.id);
+      const data = await appointmentService.logs(req.params.id);
       res.status(200).json({ data });
     } catch (e) {
       next(e);

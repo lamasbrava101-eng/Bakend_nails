@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import nodemailer from 'nodemailer';
-import { store } from '../store/inMemoryStore.js';
+import { appointmentRepo } from '../repositories/appointment.repo.js';
 import { expirePendingAppointments } from '../services/appointment.service.js';
 import { processWhatsApp1hReminders } from '../services/reminder.service.js';
 
@@ -9,7 +9,7 @@ let reminderIntervalStarted = false;
 export function startScheduler(): void {
   cron.schedule('* * * * *', async () => {
     try {
-      expirePendingAppointments();
+      await expirePendingAppointments();
       await sendReminders();
     } catch (e) {
       // eslint-disable-next-line no-console
@@ -40,19 +40,14 @@ async function sendReminders(): Promise<void> {
   const minMs = 55 * 60 * 1000;
   const maxMs = 65 * 60 * 1000;
 
-  for (const appt of store.appointments.values()) {
-    if (appt.deletedAt) continue;
-    if (appt.status !== 'CONFIRMED') continue;
-    if (appt.remindedAt) continue;
-    const start = new Date(appt.startAt).getTime();
-    const diff = start - now;
-    if (diff < minMs || diff > maxMs) continue;
-
+  const candidates = await appointmentRepo.listReminderCandidates('email', new Date(now + minMs), new Date(now + maxMs));
+  for (const appt of candidates) {
+    // Se reclama antes de enviar (UPDATE condicionado a reminded_at IS NULL): con varias instancias
+    // o ejecuciones solapadas, solo una envía el correo. Igual que antes, un envío fallido no se reintenta.
+    if (!(await appointmentRepo.claimReminder('email', appt.id, new Date()))) continue;
     const subject = `Recordatorio de cita - ${appt.serviceName}`;
     const text = `Hola ${appt.clientName}, tu cita es en 1 hora (${appt.startAt}).`;
     await sendEmail(appt.clientEmail, subject, text);
-    appt.remindedAt = new Date().toISOString();
-    store.appointments.set(appt.id, appt);
   }
 }
 

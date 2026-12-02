@@ -197,7 +197,8 @@ model Appointment {
   effectIds      String[]       @default([]) @map("effect_ids")
   includeRemoval Boolean        @default(false) @map("include_removal")
 
-  // Turno [startAt, endAt) en UTC (RN-04). La restricción EXCLUDE anti-solapamiento llega en P4.
+  // Turno [startAt, endAt) en UTC. RN-04: restricción EXCLUDE "appointments_no_overlap" (migración appointments_no_overlap),
+  // que Prisma no puede expresar: impide dos citas activas (PENDING_PAYMENT/CONFIRMED) con rangos que se crucen.
   startAt       DateTime          @map("start_at") @db.Timestamptz(3)
   endAt         DateTime          @map("end_at") @db.Timestamptz(3)
   durationMin   Int               @map("duration_min")
@@ -244,9 +245,11 @@ model AppointmentLog {
   appointmentId String      @map("appointment_id") @db.Uuid
   appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   note          String
+  /// Orden estable de la bitácora (dos notas pueden caer en el mismo milisegundo).
+  seq           Int         @default(autoincrement())
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  @@index([appointmentId, createdAt])
+  @@index([appointmentId, seq])
   @@map("appointment_logs")
 }
 

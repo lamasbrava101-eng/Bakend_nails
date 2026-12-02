@@ -247,11 +247,11 @@ describe('Contrato M2: reservas y depósito', () => {
   });
 
   /**
-   * RN-04 bajo concurrencia. FALLA HOY A PROPÓSITO (`it.fails`): el chequeo de solapamiento ocurre
-   * antes del `await` del OCR, así que varias reservas simultáneas pasan el filtro.
-   * En P4 (restricción EXCLUDE en PostgreSQL) se cambia a `it(...)` y debe pasar.
+   * RN-04 bajo concurrencia. El chequeo previo de la API ocurre antes del `await` del OCR, así que
+   * varias reservas simultáneas lo pasan; la restricción EXCLUDE de PostgreSQL deja entrar solo una
+   * y el resto recibe 409 APPOINTMENT_OVERLAP (P4; antes de P4 era `it.fails`: se creaban 20 de 20).
    */
-  it.fails('RN-04 concurrencia: 20 reservas simultáneas del mismo turno → 1 sola cita', async () => {
+  it('RN-04 concurrencia: 20 reservas simultáneas del mismo turno → 1 sola cita', async () => {
     ocr.validateVoucherImage.mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve({ ok: true as const, text: '' }), 30)),
     );

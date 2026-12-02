@@ -28,7 +28,7 @@ export const FAKE_VOUCHER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAA
 /**
  * Deja los datos en el estado sembrado:
  *  - PostgreSQL (nailstudio_test): TRUNCATE de todas las tablas + semillas.
- *  - Store en memoria: entidades que aún no migran (hasta P4).
+ *  - Store en memoria: ya no guarda datos de negocio (desde P4); se reinicia hasta borrarlo en P7.
  */
 export async function resetData(): Promise<void> {
   const db = getPrisma();

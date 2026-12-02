@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { usersRepo } from '../repositories/users.repo.js';
 import { techSheetsRepo } from '../repositories/techSheets.repo.js';
-import { store } from '../store/inMemoryStore.js';
+import { appointmentRepo } from '../repositories/appointment.repo.js';
 import { catalogRepo } from '../repositories/catalog.repo.js';
 import { toStudyDate, studyMinutesOfDay } from '../utils/time.js';
 import type { AppointmentRecord, UserRecord } from '../types/index.js';
@@ -71,7 +71,7 @@ export const adminClientsController = {
   async list(_req: Request, res: Response, next: NextFunction) {
     try {
       const clients = await usersRepo.listClients();
-      const allAppointments = [...store.appointments.values()];
+      const allAppointments = await appointmentRepo.listAll();
       // Catálogo para el historial: largos (incluye inactivos) y nombres de efectos (incluye borrados)
       const lengthLabels = new Map((await catalogRepo.listLengths(true)).map((l) => [l.code, l.label] as const));
       const effectNames = await catalogRepo.effectNamesByIds(allAppointments.flatMap((a) => a.effectIds ?? []));

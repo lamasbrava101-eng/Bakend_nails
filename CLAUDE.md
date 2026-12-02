@@ -70,10 +70,19 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
   - `normalizeStudioConfig` vive en `src/domain/studioConfig.ts`, movido tal cual; ese archivo desactiva `no-explicit-any` hasta que se tipe.
   - **Semillas:** cada tabla del catálogo solo se siembra si está **vacía**, así lo borrado no reaparece. En producción, la configuración se siembra **sin** la cuenta bancaria de demostración.
 - **Cuidado con async:** `tsc` no detecta `res.json({ data: promesa })` ni `if (!promesa)`. Al volver async un repositorio, revisar a mano cada llamada (`grep` de `repo.` sin `await`).
-- **Persistencia actual del resto (a reemplazar en P3–P4):** `src/store/inMemoryStore.ts` guarda todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
+- **Ya en PostgreSQL (P4):** citas, bitácora e inventario (`appointment.repo.ts`, `inventory.repo.ts`, async). El store en memoria ya no guarda datos de negocio; se borra en P7.
+  - **RN-04 en la BD:** restricción `appointments_no_overlap` = `EXCLUDE USING gist (tstzrange(start_at, end_at, '[)') WITH &&) WHERE status IN (PENDING_PAYMENT, CONFIRMED) AND deleted_at IS NULL`. Escrita a mano en la migración `appointments_no_overlap` (Prisma no la expresa). Su violación llega como P2039 con `cause.code = '23P01'` (`isOverlapViolation`) y se responde 409 `APPOINTMENT_OVERLAP`. El chequeo previo del servicio solo evita correr el OCR en vano.
+  - **Deadlock con EXCLUDE:** INSERT simultáneos del mismo turno se esperan entre sí y Postgres aborta uno tras ~1 s (40P01 → P2034). A veces fallaban todas y el turno quedaba libre. Por eso `create` toma `pg_advisory_xact_lock` en una transacción antes del INSERT (las reservas se ponen en fila, milisegundos) y reintenta ante P2034 como respaldo. Es intermitente: se prueba con 15 rondas × 20 INSERT.
+  - **OCR fuera de la transacción**, antes del INSERT. La subida de comprobante solo se guarda si la cita sigue activa (si expiró durante el OCR → 409 `APPOINTMENT_EXPIRED`).
+  - **Cambios de estado:** `appointmentRepo.transition(id, estadosOrigen, patch, nota?)` = `updateMany` condicionado al estado (+ nota de bitácora en la misma transacción). Si `count = 0`, se relee para responder 404 o 409 como antes.
+  - **Expiración (RN-05):** un solo `updateMany` (PENDING_PAYMENT, sin comprobante, `created_at` < ahora − 15 min).
+  - **Recordatorios:** correo y WhatsApp se "reclaman" con `updateMany` condicionado (`reminded_at`/`reminder_1h_sent_at IS NULL`) antes de enviar: una sola instancia envía cada uno.
+  - `depositAmount` se copia de la configuración al reservar (no sale en el JSON; lo usará P6). La bitácora se ordena por `seq` (dos notas pueden caer en el mismo milisegundo).
+  - **Cambios de comportamiento (bordes, para no dar 500):** `clientId` inexistente o no UUID en `POST /appointments` → 422; `attendedAt` inválido al completar → 422; `purchasedAt` de inventario debe ser fecha (→ 422) y se devuelve en ISO.
+- **Store en memoria (sin uso para datos desde P4; se borra en P7):** `src/store/inMemoryStore.ts` guardaba todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
 - El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
-- **Comprobantes:** hoy llegan como `voucherUrl` o `voucherData` (base64) en `POST /appointments` o `POST /appointments/:id/voucher` y se guardan dentro del JSON. OCR en `src/utils/voucherOcr.ts`.
+- **Comprobantes:** hoy llegan como `voucherUrl` o `voucherData` (base64) en `POST /appointments` o `POST /appointments/:id/voucher` y se guardan en la columna transitoria `voucher_url` (hasta P5). OCR en `src/utils/voucherOcr.ts`.
 - **Jobs (`src/jobs/scheduler.ts`):** cron cada minuto → `expirePendingAppointments()` + recordatorio por correo 55–65 min antes; `setInterval` cada 5 min → recordatorios WhatsApp 1h (`reminder.service.ts`, idempotente).
 - **`prisma/schema.prisma` (P1):** PostgreSQL, con todos los campos reales de `src/types` más:
   - `deletedAt` en el catálogo (el DELETE será lógico desde P3).
@@ -81,7 +90,7 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
   - `voucherPath` para P5. `voucherUrl` es transitorio: guarda el base64 en P4 y se elimina en P5.
   
   Todavía no lo usa ningún repositorio (eso empieza en P2).
-- Tests: `apps/api/tests/auth.test.ts`, `catalog.test.ts`.
+- Tests: `apps/api/tests/auth.test.ts`, `catalog.test.ts`, `contract/*` (M1–M4) y `db/*` (P2 auth, P3 catálogo/config, P4 citas/inventario).
 
 ### Endpoints principales
 - Auth: `/auth/register|login|refresh|logout|forgot-password|reset-password`; `/me`; `/clients/:id/tech-sheet`.
@@ -137,8 +146,8 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - `GET /appointments/:id` y `POST /appointments/:id/voucher` no exigen sesión ni comprueban quién es la dueña (cualquiera con el UUID ve nombre, teléfono, correo y comprobante). Choca con RN-01; revisar en el Módulo 5 sin romper la reserva actual.
 - **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
 - `apps/mobile/` todavía **no está en git** (untracked).
-- Estado de las pruebas tras P0 (2026-12-02): `npm test` da 62/62 en verde. La prueba `it.fails` de concurrencia RN-04 en `m2-booking.contract.test.ts` falla a propósito: hoy se crean 20 de 20 citas. En P4 se cambia a `it(...)`.
-- `npm run lint` (tras P3): 3 errores que ya existían, 2 en `appointment.service.ts` (se reescribe en P4) y 1 en `voucherOcr.ts`. Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron. Pruebas tras P3: 84/84.
+- Estado de las pruebas tras P4 (2026-12-02): `npm test` da 97/97 (~80 s). La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+- `npm run lint` (tras P4): 1 error que ya existía, en `voucherOcr.ts` (`holder` sin usar). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
 
 ## Convenciones

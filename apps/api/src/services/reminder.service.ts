@@ -1,4 +1,3 @@
-import { store } from '../store/inMemoryStore.js';
 import { appointmentRepo } from '../repositories/appointment.repo.js';
 import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
 import { studyMinutesOfDay } from '../utils/time.js';
@@ -48,14 +47,19 @@ function eligibleFor1hReminder(appt: AppointmentRecord, nowMs: number): boolean 
 
 export async function processWhatsApp1hReminders(): Promise<void> {
   const nowMs = Date.now();
-  const candidates = [...store.appointments.values()].filter((a) => eligibleFor1hReminder(a, nowMs));
+  const candidates = (
+    await appointmentRepo.listReminderCandidates('whatsapp1h', new Date(nowMs + 55 * 60 * 1000), new Date(nowMs + 65 * 60 * 1000))
+  ).filter((a) => eligibleFor1hReminder(a, nowMs));
   if (candidates.length === 0) return;
   const config = await studioConfigRepo.get(); // teléfonos de WhatsApp del estudio
 
   for (const appt of candidates) {
-    // Re-check idempotency (in case of overlapping runs)
-    const current = store.appointments.get(appt.id);
-    if (!current || current.deletedAt || current.status !== 'CONFIRMED' || current.reminder1hSentAt) continue;
+    // Idempotencia: se reclama la cita ANTES de enviar con un UPDATE condicionado
+    // (reminder_1h_sent_at IS NULL). Si otra ejecución o instancia ya la reclamó, se omite.
+    const sentAt = new Date().toISOString();
+    const claimed = await appointmentRepo.claimReminder('whatsapp1h', appt.id, new Date(sentAt));
+    if (!claimed) continue;
+    const current = appt;
 
     const messages = buildMessages(current);
     const targets = [
@@ -63,13 +67,6 @@ export async function processWhatsApp1hReminders(): Promise<void> {
       { recipient: 'manicurist' as const, to: config.manicuristWhatsappPhone, body: messages.manicurist },
       { recipient: 'admin' as const, to: config.adminWhatsappPhone, body: messages.admin },
     ];
-
-    // Marcar inmediatamente para garantizar idempotencia total y cero duplicados
-    const sentAt = new Date().toISOString();
-    appointmentRepo.update(current.id, {
-      reminder1hSentAt: sentAt,
-      reminder1hStatus: 'SENT',
-    });
 
     const results = [] as Array<Record<string, unknown>>;
     for (const t of targets) {

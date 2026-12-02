@@ -33,6 +33,27 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
+/**
+ * RN-04: violación de la restricción EXCLUDE "appointments_no_overlap" (Postgres 23P01).
+ * Prisma 7 + adaptador pg la entrega como P2039 con el código original en
+ * meta.driverAdapterError.cause.code (verificado contra Postgres 17).
+ */
+export function isOverlapViolation(e: unknown): boolean {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const cause = (e.meta as { driverAdapterError?: { cause?: { code?: string; message?: string } } } | undefined)
+    ?.driverAdapterError?.cause;
+  return cause?.code === '23P01' && String(cause.message ?? '').includes('appointments_no_overlap');
+}
+
+/**
+ * Postgres abortó la operación por deadlock (40P01) o conflicto de serialización (40001): Prisma P2034.
+ * Con la restricción EXCLUDE pasa cuando varios INSERT del mismo turno se esperan entre sí;
+ * la operación abortada se puede reintentar sin riesgo (verificado contra Postgres 17).
+ */
+export function isWriteConflict(e: unknown): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2034';
+}
+
 /** Violación de restricción UNIQUE (P2002). */
 export function isUniqueViolation(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
