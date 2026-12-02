@@ -24,6 +24,19 @@ API en producción: `https://bakend-nails.onrender.com/api/v1` (Render). La app 
 - **API:** `cd apps/api && npx tsc --noEmit` (siempre). Además `npm test` (Vitest + Supertest) y `npm run lint`.
 - **Mobile:** `cd apps/mobile && npx tsc --noEmit` y `npx expo lint`. Paquetes nuevos con `npx expo install` (ver `apps/mobile/AGENTS.md`: consultar docs de Expo v58, no la memoria).
 
+## Base de datos local (desde P1)
+- `cd apps/api && npm run db:up`: Postgres 17 en Docker (`nailstudio-pg`, `127.0.0.1:5433`) con las bases `nailstudio_dev` (`.env`) y `nailstudio_test` (Vitest). Usa `docker-compose.yml` y `docker/postgres/init/`.
+- Prisma **7.10.1** (versión fijada; la etiqueta `latest` del CLI apunta a una 8.0 RC).
+  - La configuración del CLI está en `prisma.config.ts`: usa `DIRECT_URL` y, si no existe, `DATABASE_URL`.
+  - El cliente generado va en `src/generated/prisma` (en `.gitignore`); se regenera con `postinstall` y `build`.
+  - En código se usa con `getPrisma()` de `src/db/prisma.ts` (adaptador `@prisma/adapter-pg`, creado al primer uso).
+- Migraciones: `npm run db:migrate` (dev) y `npm run db:deploy` (Supabase/test).
+  - Para SQL a mano: `prisma migrate dev --create-only`, editar y luego aplicar.
+  - La migración `init` agrega a mano CHECKs y **RLS activado en todas las tablas**: sin políticas, la API REST de Supabase no puede leerlas con la clave anon. Toda tabla nueva debe llevar `ENABLE ROW LEVEL SECURITY`.
+- **No ejecutar `prisma init` en el repo**: crea carpetas `.agents`, `.claude` y `.windsurf`.
+- Prisma devuelve `Decimal` como objeto. El repositorio lo convierte a `number`, y los `Date` a ISO string, para no romper el contrato.
+- Las columnas UUID (`@db.Uuid`) fallan con ids que no son UUID (por ejemplo `'no-existe'`). El repositorio debe validar el formato y devolver `null`, para que la API responda 404 y no 500.
+
 ## App móvil: rutas duplicadas (mantener sincronizadas)
 Las rutas existen **en dos carpetas idénticas**: `apps/mobile/app/` y `apps/mobile/src/app/`. Cualquier cambio en una pantalla o layout se aplica en ambas, y al final se verifica con:
 ```bash
@@ -47,7 +60,12 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
 - **Comprobantes:** hoy llegan como `voucherUrl` o `voucherData` (base64) en `POST /appointments` o `POST /appointments/:id/voucher` y se guardan dentro del JSON. OCR en `src/utils/voucherOcr.ts`.
 - **Jobs (`src/jobs/scheduler.ts`):** cron cada minuto → `expirePendingAppointments()` + recordatorio por correo 55–65 min antes; `setInterval` cada 5 min → recordatorios WhatsApp 1h (`reminder.service.ts`, idempotente).
-- **`prisma/schema.prisma`:** solo conceptual (proveedor `mysql`), no está conectado ni instalado (`@prisma/client` no está en dependencias) y está desactualizado respecto de `src/types` (faltan `clientId`, `reminder1h*`, `workNotes`, `attendedShift`, `completedBy*`, `removalPrice`, cuentas bancarias, turnos, bloqueos, textos, ubicación, `passwordResetTokens`).
+- **`prisma/schema.prisma` (P1):** PostgreSQL, con todos los campos reales de `src/types` más:
+  - `deletedAt` en el catálogo (el DELETE será lógico desde P3).
+  - `depositAmount` en citas, copiado al reservar, para P6.
+  - `voucherPath` para P5. `voucherUrl` es transitorio: guarda el base64 en P4 y se elimina en P5.
+  
+  Todavía no lo usa ningún repositorio (eso empieza en P2).
 - Tests: `apps/api/tests/auth.test.ts`, `catalog.test.ts`.
 
 ### Endpoints principales
@@ -99,7 +117,6 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - APK con EAS Build (`npx eas-cli@latest build -p android --profile preview`; requiere `eas.json`, aún no existe).
 
 ## Pendiente de decidir o revisar (no cambiar sin confirmar)
-- **Base de datos:** el DERCAS y `AGENTS.md` ya dicen PostgreSQL/Supabase. `prisma/schema.prisma` todavía dice MySQL (se rehace en P1).
 - `POST /appointments` acepta `clientId` en el body sin sesión: alguien podría crear una cita a nombre de otra clienta. Revisar en P5 junto con el acceso a comprobantes.
 - `reminder.service.ts` registra en el log los teléfonos de destino (`to`) de WhatsApp. Es un dato personal (RN-15); revisar.
 - `GET /appointments/:id` y `POST /appointments/:id/voucher` no exigen sesión ni comprueban quién es la dueña (cualquiera con el UUID ve nombre, teléfono, correo y comprobante). Choca con RN-01; revisar en el Módulo 5 sin romper la reserva actual.

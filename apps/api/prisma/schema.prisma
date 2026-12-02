@@ -1,11 +1,22 @@
+// NailStudio — esquema PostgreSQL (Supabase). Fuente: src/types/index.ts + docs/DERCAS.md §10.
+// Convenciones: tablas/columnas snake_case (@@map/@map), campos camelCase en código,
+// IDs UUID, dinero Decimal(10,2) (RN-13), fechas timestamptz en UTC (RN-13),
+// borrado lógico con deleted_at en entidades con historial (RN-14).
+// Los repositorios convierten Decimal -> number y Date -> ISO string para no cambiar el contrato de /api/v1.
+
 generator client {
-  provider = "prisma-client-js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
-  provider = "mysql"
-  url      = env("DATABASE_URL")
+  provider = "postgresql"
 }
+
+// ───────────────────────── Usuarias y acceso (M1 auth) ─────────────────────────
 
 enum Role {
   CLIENT
@@ -14,46 +25,67 @@ enum Role {
 }
 
 model User {
-  id           String    @id @default(uuid())
+  id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
   passwordHash String    @map("password_hash")
   role         Role      @default(CLIENT)
   firstName    String?   @map("first_name")
   lastName     String?   @map("last_name")
   phone        String?
-  createdAt    DateTime  @default(now()) @map("created_at")
-  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  techSheet     ClientTechSheet?
-  refreshTokens RefreshToken[]
+  techSheet             ClientTechSheet?
+  refreshTokens         RefreshToken[]
+  passwordResetTokens   PasswordResetToken[]
+  appointments          Appointment[]        @relation("AppointmentClient")
+  completedAppointments Appointment[]        @relation("AppointmentCompletedBy")
 
   @@map("users")
 }
 
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// Ficha técnica. Hoy la API solo expone `allergies` (privacidad); el resto se conserva por compatibilidad del tipo.
 model ClientTechSheet {
-  id             String   @id @default(uuid())
-  clientId       String   @unique @map("client_id")
-  client         User     @relation(fields: [clientId], references: [id])
+  id             String   @id @default(uuid()) @db.Uuid
+  clientId       String   @unique @map("client_id") @db.Uuid
+  client         User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
   allergies      String?
   nailType       String?  @map("nail_type")
   preferredTones String?  @map("preferred_tones")
   photoUrl       String?  @map("photo_url")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("client_tech_sheets")
 }
 
-model RefreshToken {
-  id        String    @id @default(uuid())
-  userId    String    @map("user_id")
-  user      User      @relation(fields: [userId], references: [id])
-  tokenHash String    @map("token_hash")
-  expiresAt DateTime  @map("expires_at")
-  revokedAt DateTime? @map("revoked_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-
-  @@map("refresh_tokens")
-}
+// ───────────────────────── Catálogo y cotizador (M1) ─────────────────────────
 
 enum ServiceCategory {
   ACRYLIC
@@ -74,43 +106,58 @@ enum NailLengthCode {
   XL
 }
 
+/// DELETE de la API = borrado lógico (deleted_at): las citas conservan service_id (RN-14).
 model CatalogService {
-  id              String          @id @default(uuid())
-  name            String
-  category        ServiceCategory
-  description     String?
-  imageUrl        String?         @map("image_url")
-  basePrice       Decimal         @db.Decimal(10, 2) @map("base_price")
-  baseDurationMin Int             @map("base_duration_min")
-  active          Boolean         @default(true)
-  createdAt       DateTime        @default(now()) @map("created_at")
+  id                 String          @id @default(uuid()) @db.Uuid
+  name               String
+  category           ServiceCategory
+  description        String?
+  /// Imagen del catálogo: hoy URL o base64 (decisión e: se mueve a Storage más adelante).
+  imageUrl           String?         @map("image_url")
+  basePrice          Decimal         @map("base_price") @db.Decimal(10, 2)
+  baseDurationMin    Int             @map("base_duration_min")
+  removalPrice       Decimal         @default(0) @map("removal_price") @db.Decimal(10, 2)
+  removalDurationMin Int             @default(0) @map("removal_duration_min")
+  active             Boolean         @default(true)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt          DateTime?       @map("deleted_at") @db.Timestamptz(3)
+
+  appointments Appointment[]
 
   @@map("catalog_services")
 }
 
 model CatalogEffect {
-  id          String     @id @default(uuid())
+  id          String     @id @default(uuid()) @db.Uuid
   name        String
   type        EffectType
   price       Decimal    @db.Decimal(10, 2)
   durationMin Int        @map("duration_min")
   active      Boolean    @default(true)
   imageUrl    String?    @map("image_url")
-  createdAt   DateTime   @default(now()) @map("created_at")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime?  @map("deleted_at") @db.Timestamptz(3)
 
   @@map("catalog_effects")
 }
 
 model NailLength {
-  id               String         @id @default(uuid())
+  id               String         @id @default(uuid()) @db.Uuid
   code             NailLengthCode @unique
   label            String
-  priceModifier    Decimal        @db.Decimal(10, 2) @map("price_modifier")
+  priceModifier    Decimal        @map("price_modifier") @db.Decimal(10, 2)
   durationModifier Int            @map("duration_modifier")
   active           Boolean        @default(true)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(3)
 
   @@map("nail_lengths")
 }
+
+// ───────────────────────── Citas (M2, M3, M4) ─────────────────────────
 
 enum AppointmentStatus {
   PENDING_PAYMENT
@@ -120,66 +167,148 @@ enum AppointmentStatus {
   EXPIRED
 }
 
+enum ReminderStatus {
+  PENDING
+  SENT
+  SKIPPED
+}
+
 model Appointment {
-  id                 String            @id @default(uuid())
-  clientName         String            @map("client_name")
-  clientPhone        String            @map("client_phone")
-  clientEmail        String            @map("client_email")
-  serviceId          String            @map("service_id")
-  serviceName        String            @map("service_name")
-  length             String
-  effectIds          String?           @map("effect_ids")
-  includeRemoval     Boolean           @default(false) @map("include_removal")
-  startAt            DateTime          @map("start_at")
-  endAt              DateTime          @map("end_at")
-  durationMin        Int               @map("duration_min")
-  priceTotal         Decimal           @db.Decimal(10, 2) @map("price_total")
-  status             AppointmentStatus @default(PENDING_PAYMENT)
-  voucherUrl         String?           @map("voucher_url")
-  voucherUploadedAt  DateTime?         @map("voucher_uploaded_at")
-  remindedAt         DateTime?         @map("reminded_at")
-  createdAt          DateTime          @default(now()) @map("created_at")
-  deletedAt          DateTime?         @map("deleted_at")
+  id       String  @id @default(uuid()) @db.Uuid
+  /// Dueña de la cita si reservó con sesión; null en citas sin cuenta (respaldo por correo/teléfono).
+  clientId String? @map("client_id") @db.Uuid
+  client   User?   @relation("AppointmentClient", fields: [clientId], references: [id], onDelete: SetNull)
+
+  // Datos de contacto copiados al reservar (snapshot)
+  clientName  String @map("client_name")
+  clientPhone String @map("client_phone")
+  clientEmail String @map("client_email")
+
+  // Servicio cotizado, copiado al reservar (RN-02/03: precio y duración no cambian si cambia el catálogo)
+  serviceId      String         @map("service_id") @db.Uuid
+  service        CatalogService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  serviceName    String         @map("service_name")
+  length         NailLengthCode
+  effectIds      String[]       @default([]) @map("effect_ids")
+  includeRemoval Boolean        @default(false) @map("include_removal")
+
+  // Turno [startAt, endAt) en UTC (RN-04). La restricción EXCLUDE anti-solapamiento llega en P4.
+  startAt       DateTime          @map("start_at") @db.Timestamptz(3)
+  endAt         DateTime          @map("end_at") @db.Timestamptz(3)
+  durationMin   Int               @map("duration_min")
+  priceTotal    Decimal           @map("price_total") @db.Decimal(10, 2)
+  /// Depósito de garantía vigente al reservar (studio_config.deposit_amount). Base del resumen de ingresos (P6).
+  depositAmount Decimal           @default(5) @map("deposit_amount") @db.Decimal(10, 2)
+  status        AppointmentStatus @default(PENDING_PAYMENT)
+
+  // Comprobante del depósito
+  /// TRANSITORIO (P4): guarda la imagen base64/URL como hoy. En P5 se elimina y queda solo voucher_path.
+  voucherUrl        String?   @map("voucher_url")
+  /// Ruta del archivo en Supabase Storage (bucket privado). Se usa desde P5.
+  voucherPath       String?   @map("voucher_path")
+  voucherUploadedAt DateTime? @map("voucher_uploaded_at") @db.Timestamptz(3)
+
+  // Recordatorios 1 h antes (RN-08)
+  remindedAt       DateTime?       @map("reminded_at") @db.Timestamptz(3)
+  reminder1hSentAt DateTime?       @map("reminder_1h_sent_at") @db.Timestamptz(3)
+  reminder1hStatus ReminderStatus? @map("reminder_1h_status")
+
+  // Trabajo realizado (M3)
+  workNotes         String?   @map("work_notes")
+  attendedShift     String?   @map("attended_shift")
+  attendedAt        DateTime? @map("attended_at") @db.Timestamptz(3)
+  completedByUserId String?   @map("completed_by_user_id") @db.Uuid
+  completedBy       User?     @relation("AppointmentCompletedBy", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  completedByRole   Role?     @map("completed_by_role")
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   logs AppointmentLog[]
 
+  @@index([status, startAt])
+  @@index([startAt])
+  @@index([clientId])
+  @@index([clientEmail])
   @@map("appointments")
 }
 
 model AppointmentLog {
-  id            String      @id @default(uuid())
-  appointmentId String      @map("appointment_id")
-  appointment   Appointment @relation(fields: [appointmentId], references: [id])
+  id            String      @id @default(uuid()) @db.Uuid
+  appointmentId String      @map("appointment_id") @db.Uuid
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   note          String
-  createdAt     DateTime    @default(now()) @map("created_at")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  @@index([appointmentId, createdAt])
   @@map("appointment_logs")
 }
 
+// ───────────────────────── Inventario ─────────────────────────
+
 model InventoryItem {
-  id                String    @id @default(uuid())
+  id                String    @id @default(uuid()) @db.Uuid
   name              String
   brand             String?
   quantity          Decimal   @db.Decimal(10, 2)
   unit              String
-  cost              Decimal   @db.Decimal(10, 2) @default(0)
-  purchasedAt       DateTime? @map("purchased_at")
+  cost              Decimal   @default(0) @db.Decimal(10, 2)
+  purchasedAt       DateTime? @map("purchased_at") @db.Timestamptz(3)
   notes             String?
-  criticalThreshold Decimal?  @db.Decimal(10, 2) @map("critical_threshold")
-  createdAt         DateTime  @default(now()) @map("created_at")
-  deletedAt         DateTime? @map("deleted_at")
+  criticalThreshold Decimal?  @map("critical_threshold") @db.Decimal(10, 2)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   @@map("inventory_items")
 }
 
+// ───────────────────────── Configuración del estudio (decisión a) ─────────────────────────
+
+/// Una sola fila (id = 1, garantizado con CHECK en la migración).
+/// Columnas simples + jsonb para listas; la API sigue normalizando con normalizeStudioConfig().
 model StudioConfig {
-  id            String   @id @default(uuid())
-  bankName      String   @map("bank_name")
-  accountHolder String   @map("account_holder")
-  accountNumber String   @map("account_number")
-  accountType   String   @map("account_type")
-  idNumber      String   @map("id_number")
-  instructions  String
+  id Int @id @default(1)
+
+  depositAmount     Decimal @default(5) @map("deposit_amount") @db.Decimal(10, 2)
+  recipientIdNumber String  @default("") @map("recipient_id_number")
+  recipientEmail    String  @default("") @map("recipient_email")
+
+  // Campos legacy/compat (reflejan la cuenta principal)
+  bankName      String @default("") @map("bank_name")
+  accountHolder String @default("") @map("account_holder")
+  accountNumber String @default("") @map("account_number")
+  accountType   String @default("") @map("account_type")
+  idNumber      String @default("") @map("id_number")
+  instructions  String @default("")
+
+  // Listas (jsonb)
+  accounts     Json @default("[]") /// BankAccountRecord[]
+  shifts       Json @default("[]") /// StudioShiftRecord[] (turnos de 3 h)
+  workingDays  Json @default("[1, 2, 3, 4, 5, 6]") @map("working_days") /// 0=Domingo..6=Sábado
+  blockedDates Json @default("[]") @map("blocked_dates") /// YYYY-MM-DD[]
+  blockedSlots Json @default("[]") @map("blocked_slots") /// { date, startTime }[]
+
+  // Textos personalizables
+  brandName           String @default("") @map("brand_name")
+  homeWelcomeTitle    String @default("") @map("home_welcome_title")
+  homeWelcomeSubtitle String @default("") @map("home_welcome_subtitle")
+  profileDescription  String @default("") @map("profile_description")
+  healthNotice        String @default("") @map("health_notice")
+  punctualityPolicy   String @default("") @map("punctuality_policy")
+  contactInfo         String @default("") @map("contact_info")
+
+  // WhatsApp del estudio (recordatorios)
+  adminWhatsappPhone      String @default("") @map("admin_whatsapp_phone")
+  manicuristWhatsappPhone String @default("") @map("manicurist_whatsapp_phone")
+
+  // Ubicación privada (solo staff y citas CONFIRMED/COMPLETED)
+  exactAddress     String @default("") @map("exact_address")
+  arrivalReference String @default("") @map("arrival_reference")
+  mapsUrl          String @default("") @map("maps_url")
+
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("studio_config")
 }

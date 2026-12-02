@@ -35,3 +35,6 @@ tempCodeRunnerFile*
 ~$*
 
 
+
+# Prisma Client generado (se regenera con `npm install` / `npm run db:generate`)
+apps/api/src/generated/
