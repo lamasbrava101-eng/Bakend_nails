@@ -8,6 +8,8 @@
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { resetStore } from '../src/store/inMemoryStore.js';
+import { getPrisma } from '../src/db/prisma.js';
+import { seedAll } from '../src/db/seed.js';
 import { toStudyDate } from '../src/utils/time.js';
 
 export const app = createApp();
@@ -23,8 +25,31 @@ export const SEED = {
 /** Imagen ficticia: el OCR se simula en las pruebas, nunca se procesa una foto real. */
 export const FAKE_VOUCHER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-/** Deja los datos en el estado sembrado. P1+: truncar tablas de Postgres y volver a sembrar. */
+/**
+ * Deja los datos en el estado sembrado:
+ *  - PostgreSQL (nailstudio_test): TRUNCATE de todas las tablas + semillas.
+ *  - Store en memoria: entidades que aún no migran (hasta P4).
+ */
 export async function resetData(): Promise<void> {
+  const db = getPrisma();
+  const [{ name }] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
+  if (!name.endsWith('_test')) {
+    throw new Error(`resetData se negó a vaciar "${name}": solo se permiten bases *_test.`);
+  }
+  // Lista de tablas leída del catálogo de Postgres (sin concatenar entrada externa); incluye tablas futuras.
+  await db.$executeRaw`
+    DO $$
+    DECLARE tables text;
+    BEGIN
+      SELECT string_agg(format('%I.%I', schemaname, tablename), ', ')
+        INTO tables
+        FROM pg_tables
+       WHERE schemaname = 'public' AND tablename <> '_prisma_migrations';
+      IF tables IS NOT NULL THEN
+        EXECUTE 'TRUNCATE TABLE ' || tables || ' RESTART IDENTITY CASCADE';
+      END IF;
+    END $$;`;
+  await seedAll();
   resetStore();
 }
 

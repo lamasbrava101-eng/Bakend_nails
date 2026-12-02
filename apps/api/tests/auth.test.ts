@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { resetStore } from '../src/store/inMemoryStore.js';
+import { resetData } from './helpers.js';
 
 const app = createApp();
 
@@ -12,8 +12,8 @@ function extractCookie(res: request.Response): string {
 }
 
 describe('Module 1 auth + profiles', () => {
-  beforeEach(() => {
-    resetStore();
+  beforeEach(async () => {
+    await resetData();
   });
 
   it('register assigns CLIENT role by default', async () => {

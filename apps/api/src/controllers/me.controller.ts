@@ -88,6 +88,9 @@ export const techSheetController = {
         preferredTones: null,
         photoUrl: null,
       });
+      if (!sheet) {
+        throw new AppError('NOT_FOUND', 404, 'Tech sheet not found');
+      }
       res.status(200).json({
         data: {
           id: sheet.id,

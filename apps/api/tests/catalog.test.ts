@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { resetStore, store } from '../src/store/inMemoryStore.js';
+import { loginAdmin, resetData } from './helpers.js';
 
 const app = createApp();
 
@@ -11,21 +11,14 @@ async function registerAndLogin(email: string, password = 'password123') {
   return login.body.data.accessToken as string;
 }
 
-async function makeAdmin(email: string) {
-  await registerAndLogin(email);
-  // promote in store
-  const id = store.userEmailIndex.get(email.toLowerCase())!;
-  const user = store.users.get(id)!;
-  user.role = 'ADMIN';
-  store.users.set(id, user);
-  // re-login to get admin token
-  const login = await request(app).post('/api/v1/auth/login').send({ email, password: 'password123' });
-  return login.body.data.accessToken as string;
+/** Token de la administradora sembrada (ya no se "promueve" una clienta editando el store). */
+async function makeAdmin(_email: string) {
+  return (await loginAdmin()).token;
 }
 
 describe('Module 2 catalog', () => {
-  beforeEach(() => {
-    resetStore();
+  beforeEach(async () => {
+    await resetData();
   });
 
   it('lists services (at least 8)', async () => {

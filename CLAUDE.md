@@ -34,6 +34,14 @@ API en producción: `https://bakend-nails.onrender.com/api/v1` (Render). La app 
   - Para SQL a mano: `prisma migrate dev --create-only`, editar y luego aplicar.
   - La migración `init` agrega a mano CHECKs y **RLS activado en todas las tablas**: sin políticas, la API REST de Supabase no puede leerlas con la clave anon. Toda tabla nueva debe llevar `ENABLE ROW LEVEL SECURITY`.
 - **No ejecutar `prisma init` en el repo**: crea carpetas `.agents`, `.claude` y `.windsurf`.
+- **Pruebas (desde P2):** necesitan el contenedor encendido (`npm run db:up`).
+  - `vitest.config.ts` fuerza `DATABASE_URL`/`DIRECT_URL` a `nailstudio_test`, así un `.env` que apunte a Supabase nunca se usa en pruebas.
+  - `tests/globalSetup.ts` aplica `migrate deploy`. Los archivos corren en serie (`fileParallelism: false`), unos 55 s en total.
+  - `resetData()` hace un `TRUNCATE ... RESTART IDENTITY CASCADE` de todas las tablas y vuelve a sembrar. Se niega a ejecutarse si la base no termina en `_test`.
+- **Semillas:** `src/db/seed.ts` (`seedAll`) es idempotente y solo crea lo que falta. Se ejecuta al arrancar la API, con `npm run db:seed` y en cada `resetData()`.
+  - En producción, una usuaria semilla solo se crea si existe su `SEED_*_PASSWORD`.
+  - Desde P2 la API **exige** `DATABASE_URL` al arrancar. **No desplegar en Render** hasta configurar Supabase (P7).
+- **Concurrencia en repositorios:** usar `updateMany` con condición (por ejemplo `where: { id, revokedAt: null }`) y revisar `count`, nunca "leer y luego escribir". Una prueba de concurrencia se valida **también rompiendo el arreglo**: tiene que fallar sin él. Por HTTP las carreras casi no se reproducen; hay que llamar al servicio en paralelo.
 - Prisma devuelve `Decimal` como objeto. El repositorio lo convierte a `number`, y los `Date` a ISO string, para no romper el contrato.
 - Las columnas UUID (`@db.Uuid`) fallan con ids que no son UUID (por ejemplo `'no-existe'`). El repositorio debe validar el formato y devolver `null`, para que la API responda 404 y no 500.
 
@@ -55,7 +63,8 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 ## Backend: arquitectura actual
 `routes → controllers → services → repositories → store`. Todo montado en `src/app.ts` bajo `/api/v1`.
 
-- **Persistencia actual (a reemplazar en Módulo 5):** `src/store/inMemoryStore.ts` guarda todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
+- **Ya en PostgreSQL (P2):** usuarias, refresh tokens, códigos de recuperación y ficha técnica (repositorios con `getPrisma()` y mapeo en `src/db/mappers.ts`). Los mapas de usuarias del store en memoria quedan sin uso hasta P7.
+- **Persistencia actual del resto (a reemplazar en P3–P4):** `src/store/inMemoryStore.ts` guarda todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
 - El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
 - **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
 - **Comprobantes:** hoy llegan como `voucherUrl` o `voucherData` (base64) en `POST /appointments` o `POST /appointments/:id/voucher` y se guardan dentro del JSON. OCR en `src/utils/voucherOcr.ts`.

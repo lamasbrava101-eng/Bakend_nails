@@ -3,7 +3,6 @@ import { AppError } from '../utils/errors.js';
 import { usersRepo } from '../repositories/users.repo.js';
 import { refreshTokensRepo } from '../repositories/refreshTokens.repo.js';
 import { passwordResetTokensRepo } from '../repositories/passwordResetTokens.repo.js';
-import { techSheetsRepo } from '../repositories/techSheets.repo.js';
 import { signAccessToken } from '../utils/jwt.js';
 import { sendPasswordResetEmail } from '../utils/mailer.js';
 import type { UserRecord } from '../types/index.js';
@@ -38,8 +37,7 @@ export const authService = {
       firstName: input.firstName ?? null,
       lastName: input.lastName ?? null,
       phone: input.phone ?? null,
-    });
-    await techSheetsRepo.upsert(user.id, {});
+    }); // crea también la ficha técnica vacía (misma sentencia)
     return { user: toPublicUser(user) };
   },
 
@@ -70,7 +68,11 @@ export const authService = {
     if (!user || user.deletedAt) {
       throw new AppError('UNAUTHORIZED', 401, 'Invalid refresh token');
     }
-    await refreshTokensRepo.revoke(record.id);
+    // Rotación atómica: si otra petición ya revocó este token, esta pierde (no se emiten dos sesiones)
+    const revoked = await refreshTokensRepo.revoke(record.id);
+    if (!revoked) {
+      throw new AppError('UNAUTHORIZED', 401, 'Invalid or expired refresh token');
+    }
     const accessToken = signAccessToken({ sub: user.id, role: user.role, email: user.email });
     const expiresAt = new Date(Date.now() + env.refreshExpiresDays * 24 * 60 * 60 * 1000);
     const { token: newRefresh } = await refreshTokensRepo.create(user.id, expiresAt);
@@ -108,8 +110,12 @@ export const authService = {
     if (!user || user.deletedAt) {
       throw new AppError('VALIDATION_ERROR', 400, 'El código de recuperación es inválido o ha expirado');
     }
+    // Primero se "reclama" el código (solo una petición puede hacerlo) y luego se cambia la clave
+    const claimed = await passwordResetTokensRepo.markUsed(record.id);
+    if (!claimed) {
+      throw new AppError('VALIDATION_ERROR', 400, 'El código de recuperación es inválido o ha expirado');
+    }
     await usersRepo.updatePassword(user.id, newPassword);
-    await passwordResetTokensRepo.markUsed(record.id);
     return { message: 'Contraseña actualizada correctamente. Ya puedes iniciar sesión.' };
   },
 };
