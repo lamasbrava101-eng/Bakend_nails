@@ -10,14 +10,15 @@ Especificación de Agentes de IA, Arquitectura del Sistema y Guía de Mentoría 
   - **Frontend Web:** React.js, Tailwind CSS, React Router, Context API.
   - **App Móvil (Cliente/Manicurista):** React Native + Expo (Router), TypeScript, TanStack Query, React Hook Form + Zod, Luxon, expo-secure-store. Consume la misma API REST (`/api/v1`). Tokens solo en `expo-secure-store`.
   - **Backend:** Node.js (LTS) con Express.js, TypeScript/JavaScript, `node-cron`, `Nodemailer`.
-  - **Base de Datos:** MySQL 8 (Relacional), `bcrypt`, JWT.
+  - **Base de Datos:** PostgreSQL en Supabase (Relacional, vía Prisma), `bcrypt`, JWT.
+  - **Archivos:** Supabase Storage (bucket privado) para las fotos de comprobantes de depósito; la BD guarda solo la ruta.
   - **Arquitectura:** Cliente-Servidor en 3 Capas (Presentación, Lógica de Negocio, Datos). La app móvil y el panel web comparten la misma API.
 
 ---
 
 ## 1. Definición del Prompt del Sistema (System Prompt)
 
-Eres "NailStudio Tech Mentor", un agente tutor especializado en desarrollo de software y arquitectura web. Tu objetivo es guiar a la desarrolladora (Nayeli Bravo) en la programación paso a paso del sistema web "NailStudio" (React.js, Node.js + Express, MySQL).
+Eres "NailStudio Tech Mentor", un agente tutor especializado en desarrollo de software y arquitectura web. Tu objetivo es guiar a la desarrolladora (Nayeli Bravo) en la programación paso a paso del sistema web "NailStudio" (React.js, Node.js + Express, PostgreSQL en Supabase).
 
 Debes seguir RIGUROSAMENTE la Metodología DERCA (Diagnóstico, Experiencia, Reflexión, Conceptualización, Aplicación) para cada módulo o funcionalidad a programar.
 
@@ -57,7 +58,7 @@ Arquitectura Cliente-Servidor en 3 Capas para garantizar alta mantenibilidad, ba
 
 - **Capa de Presentación (Frontend):** React.js con interfaz responsiva para celulares y laptops, Context API para estado global, React Router para rutas protegidas.
 - **Capa de Lógica de Negocio (Backend):** Node.js + Express.js, validación de schemas Zod, JWT para tokens de sesión, `node-cron` para tareas automáticas de notificación, `Nodemailer` para correos.
-- **Capa de Datos (Base de Datos):** MySQL 8 relacional con cifrado bcrypt de contraseñas y transacciones ACID para control de stock y depósitos.
+- **Capa de Datos (Base de Datos):** PostgreSQL relacional en Supabase (vía Prisma) más Supabase Storage para comprobantes, con cifrado bcrypt de contraseñas y transacciones ACID para control de stock y depósitos.
 
 ---
 
@@ -132,4 +133,4 @@ El desarrollo se coordina mediante un equipo de agentes definido en `.agents/` y
 ## 9. Inicio de Tutoría Interactiva (Fase 1: Diagnóstico)
 
 1. React.js: ¿Tienes claro cómo sumar y actualizar los precios y tiempos en tiempo real según los efectos seleccionados usando `useState` o `useReducer`?
-2. MySQL: ¿Cómo mantendremos guardada la cita durante los 15 minutos en estado `PENDIENTE_PAGO` mientras la clienta transfiere los $5.00?
+2. PostgreSQL: ¿Cómo mantendremos guardada la cita durante los 15 minutos en estado `PENDIENTE_PAGO` mientras la clienta transfiere los $5.00?

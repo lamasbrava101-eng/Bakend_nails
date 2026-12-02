@@ -47,8 +47,9 @@ export const techSheetController = {
       const user = req.user!;
       const isOwner = user.id === clientId;
       const isStaff = user.role === 'ADMIN' || user.role === 'MANICURIST';
+      // RN-01: la ficha de otra clienta se responde como inexistente (404, no 403)
       if (!isOwner && !isStaff) {
-        throw new AppError('FORBIDDEN', 403, 'No tienes permiso para consultar esta información.');
+        throw new AppError('NOT_FOUND', 404, 'Tech sheet not found');
       }
       const sheet = await techSheetsRepo.findByClient(clientId);
       if (!sheet) {
@@ -75,11 +76,9 @@ export const techSheetController = {
       const isOwner = user.id === clientId;
       const isStaff = user.role === 'ADMIN' || user.role === 'MANICURIST';
       // La clienta solo puede editar su propia información/alergias; staff puede gestionar fichas
+      // RN-01: la ficha de otra clienta se responde como inexistente (404, no 403)
       if (!isOwner && !isStaff) {
-        throw new AppError('FORBIDDEN', 403, 'No tienes permiso para modificar esta información.');
-      }
-      if (user.role === 'CLIENT' && !isOwner) {
-        throw new AppError('FORBIDDEN', 403, 'No tienes permiso para modificar esta información.');
+        throw new AppError('NOT_FOUND', 404, 'Tech sheet not found');
       }
       const body = req.body as Record<string, unknown>;
       const allergies = body.allergies === undefined ? undefined : (body.allergies as string | null);

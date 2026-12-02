@@ -1,0 +1,117 @@
+# CLAUDE.md — NailStudio (Nb_nails)
+
+Memoria y contexto del proyecto para Claude Code. Complementa `AGENTS.md` (mentoría DERCA, roles, marca) y `docs/DERCAS.md` (RF, RN, API, errores: **fuente de verdad**). Si algo aquí choca con el DERCAS, avisa antes de actuar.
+
+## Regla de oro
+**Nunca romper ni borrar los flujos ya funcionales de los Módulos 1 al 4.** Todo cambio nuevo debe ser aditivo o una migración que conserve el mismo comportamiento y el mismo contrato de la API (`/api/v1`, `{ data }` / `{ error: { code, message, details } }`).
+
+## Monorepo
+Raíz: `C:\Users\Naye\Downloads\desarrollo6to`
+
+| Carpeta | Qué es |
+|---|---|
+| `apps/api` | Backend Node.js + Express + TypeScript (ESM, `tsx`), Zod, JWT, bcryptjs, node-cron, nodemailer, tesseract.js (OCR de comprobantes) |
+| `apps/mobile` | App React Native + Expo SDK 58 + Expo Router (typed routes), TanStack Query, RHF + Zod, Luxon, expo-secure-store, expo-notifications, expo-image-picker |
+| `apps/web` | PWA React + Vite + Tailwind (panel web / clienta). Desplegada en Vercel/Netlify |
+| `docs/` | `DERCAS.md` (especificación), `DEPLOYMENT.md`, `AGENT-ORCHESTRATION.md` |
+| `.agents/` | Agentes orquestador, diseño, backend, frontend |
+
+API en producción: `https://bakend-nails.onrender.com/api/v1` (Render). La app lee `EXPO_PUBLIC_API_URL`.
+
+**Datos (decisión confirmada 2026-12-02):** la base oficial es **PostgreSQL en Supabase**, a la que solo entra la API, vía **Prisma**. Los comprobantes de depósito van a **Supabase Storage** (bucket privado): la BD guarda solo la ruta y la API entrega URL firmadas de corta duración. Las claves de Supabase viven solo en el `.env` de la API, nunca en la app ni en la web.
+
+## Validación obligatoria antes de dar algo por terminado
+- **API:** `cd apps/api && npx tsc --noEmit` (siempre). Además `npm test` (Vitest + Supertest) y `npm run lint`.
+- **Mobile:** `cd apps/mobile && npx tsc --noEmit` y `npx expo lint`. Paquetes nuevos con `npx expo install` (ver `apps/mobile/AGENTS.md`: consultar docs de Expo v58, no la memoria).
+
+## App móvil: rutas duplicadas (mantener sincronizadas)
+Las rutas existen **en dos carpetas idénticas**: `apps/mobile/app/` y `apps/mobile/src/app/`. Cualquier cambio en una pantalla o layout se aplica en ambas, y al final se verifica con:
+```bash
+diff -rq apps/mobile/app apps/mobile/src/app   # debe no imprimir nada
+```
+Código que no es ruta (api, auth, components, features, lib, theme, types) vive solo en `apps/mobile/src/` (alias `@/*` → `src/*`).
+
+Estructura de rutas:
+- `index.tsx` redirige según rol: sin sesión → `(auth)/login`; `ADMIN`/`MANICURIST` → `(manicurist)/(tabs)`; `CLIENT` → `(client)/(tabs)`.
+- `(auth)`: login, register, forgot-password, reset-password.
+- `(client)/(tabs)`: index (inicio), catalog (catálogo + cotizador), appointments (Próximas / Historial), profile; `(client)/booking.tsx` (reserva + depósito).
+- `(manicurist)/(tabs)`: index (agenda), clients, manage-catalog (solo visible a ADMIN vía `href: isAdmin ? undefined : null`).
+
+Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviado en el body para móvil.
+
+## Backend: arquitectura actual
+`routes → controllers → services → repositories → store`. Todo montado en `src/app.ts` bajo `/api/v1`.
+
+- **Persistencia actual (a reemplazar en Módulo 5):** `src/store/inMemoryStore.ts` guarda todo en `Map`s y las vuelca a `DATA_DIR/store.json` con `src/store/persistence.ts` (escritura atómica con `.tmp`, debounce). Desactivada en tests (`VITEST`/`NODE_ENV=test`). En Render gratis el disco es efímero: los datos se pierden al reiniciar.
+- El store siembra usuarias de prueba (admin, manicurist, clienta), catálogo y configuración del estudio.
+- **Tipos de dominio:** `src/types/index.ts` (`UserRecord`, `AppointmentRecord`, `StudioConfigRecord` con turnos, días laborables, bloqueos, textos, WhatsApp y ubicación privada, etc.).
+- **Comprobantes:** hoy llegan como `voucherUrl` o `voucherData` (base64) en `POST /appointments` o `POST /appointments/:id/voucher` y se guardan dentro del JSON. OCR en `src/utils/voucherOcr.ts`.
+- **Jobs (`src/jobs/scheduler.ts`):** cron cada minuto → `expirePendingAppointments()` + recordatorio por correo 55–65 min antes; `setInterval` cada 5 min → recordatorios WhatsApp 1h (`reminder.service.ts`, idempotente).
+- **`prisma/schema.prisma`:** solo conceptual (proveedor `mysql`), no está conectado ni instalado (`@prisma/client` no está en dependencias) y está desactualizado respecto de `src/types` (faltan `clientId`, `reminder1h*`, `workNotes`, `attendedShift`, `completedBy*`, `removalPrice`, cuentas bancarias, turnos, bloqueos, textos, ubicación, `passwordResetTokens`).
+- Tests: `apps/api/tests/auth.test.ts`, `catalog.test.ts`.
+
+### Endpoints principales
+- Auth: `/auth/register|login|refresh|logout|forgot-password|reset-password`; `/me`; `/clients/:id/tech-sheet`.
+- Catálogo: `/catalog/services|effects|lengths` (lectura pública, escritura ADMIN), `/quote` y `/catalog/quote`.
+- Citas: `GET /availability`, `POST /appointments`, `GET /appointments/:id`, `POST /appointments/:id/voucher`.
+- Clienta: `GET /my-appointments`, `POST /my-appointments/:id/cancel`.
+- Staff (ADMIN/MANICURIST): `GET /appointments`, `PATCH /appointments/:id/complete`, `GET /admin/clients`.
+- Solo ADMIN: `/admin/appointments` (+ approve, reject, complete, cancel, log, logs), `PUT|PATCH /studio-config`, `/inventory` y `/admin/inventory`.
+- `GET /studio-config` con `optionalAuth` (la ubicación exacta solo se revela a quien corresponde).
+
+## Estado de cita
+`PENDING_PAYMENT → CONFIRMED → COMPLETED`; `PENDING_PAYMENT → EXPIRED` (15 min sin comprobante); `PENDING_PAYMENT|CONFIRMED → CANCELLED`. Finales: COMPLETED, CANCELLED, EXPIRED. (En el DERCAS aparecen en español: `PENDIENTE_PAGO`, `CONFIRMADA`, …; en código se usan en inglés.)
+
+## Terminado (Módulos 1 a 4)
+1. **Catálogo y cotizador inteligente:** servicios, largo de uña (S/M/L/XL con modificadores), efectos/adicionales, retiro previo, cálculo automático de precio y duración (validado también en servidor vía `/quote`).
+2. **Reservas:** turnos fijos de 3 h (08–11, 11–14, 14–17, 17–20; configurables, Lun–Sáb), estado `PENDING_PAYMENT` con depósito de $5.00, varias cuentas bancarias, regla de puntualidad de 10 min, **ubicación privada**: dirección y mapa solo se muestran cuando la cita está `CONFIRMED`.
+3. **Panel staff por rol:** Administradora (Agenda, Clientas, gestión de precios/catálogo, textos, ubicación, bloqueos de días y de turnos individuales) y Manicurista (Agenda, Clientas, registro del trabajo realizado al completar). Privacidad de alergias.
+4. **Citas de la clienta:** pestaña Citas (Próximas / Historial), detalle, cancelación que libera el turno, botón "Recordar por WhatsApp" en la agenda, recordatorios automáticos 1 h antes (servidor + notificaciones locales en `src/lib/appointmentNotifications.ts`).
+
+## Pendiente
+### Módulo 5
+- Reemplazar el store en memoria/JSON por **Prisma + PostgreSQL (Supabase)**, sin cambiar los contratos de `/api/v1`.
+- Subida de fotos de comprobantes del depósito ($5.00) a **Supabase Storage** (bucket privado); guardar solo la ruta en la BD.
+- Resumen básico de ingresos y citas para la Administradora (el DERCAS define `GET /reports/cash?from=&to=`).
+
+**Plan aprobado (2026-12-02), un commit por paso:**
+- P0: pruebas de contrato de M1–M4 (red de seguridad).
+- P1: Prisma + schema Postgres + `.env`.
+- P2: auth.
+- P3: catálogo + `studioConfig` + seed.
+- P4: citas, bitácora e inventario, con `EXCLUDE USING gist` para RN-04 y OCR fuera de la transacción.
+- P5: comprobantes en Storage + cerrar el acceso sin sesión.
+- P6: `/reports/cash` + pantalla de resumen.
+- P7: borrar el store en memoria y actualizar docs.
+
+**Decisiones:**
+- a) `studio_config`: una sola fila con columnas simples y `jsonb` para `accounts`, `shifts`, `workingDays`, `blockedDates` y `blockedSlots`.
+- b) Pruebas con Postgres local en Docker, nunca contra producción.
+- c) Se empieza de cero con semillas; no se importa `store.json`.
+- d) El resumen muestra dos montos por separado: depósitos de citas `CONFIRMED`/`COMPLETED` y suma de `priceTotal` de las `COMPLETED`.
+- e) Las imágenes del catálogo siguen en base64 por ahora.
+- f) En P5, ver o subir un comprobante exige sesión o token de reserva.
+
+**Pruebas de contrato (P0):** `apps/api/tests/contract/*.test.ts`. Solo usan HTTP y las semillas, nunca `store`, para que sigan valiendo tras migrar. El reinicio de datos pasa por `tests/helpers.ts` (`resetData`), el único punto que cambia al pasar a Postgres. Una prueba que falle después de migrar significa que se rompió un contrato.
+
+### Módulo 6
+- Ajustes visuales finales, íconos personalizados modernos (`apps/mobile/assets`, `app.json`).
+- APK con EAS Build (`npx eas-cli@latest build -p android --profile preview`; requiere `eas.json`, aún no existe).
+
+## Pendiente de decidir o revisar (no cambiar sin confirmar)
+- **Base de datos:** el DERCAS y `AGENTS.md` ya dicen PostgreSQL/Supabase. `prisma/schema.prisma` todavía dice MySQL (se rehace en P1).
+- `POST /appointments` acepta `clientId` en el body sin sesión: alguien podría crear una cita a nombre de otra clienta. Revisar en P5 junto con el acceso a comprobantes.
+- `reminder.service.ts` registra en el log los teléfonos de destino (`to`) de WhatsApp. Es un dato personal (RN-15); revisar.
+- `GET /appointments/:id` y `POST /appointments/:id/voucher` no exigen sesión ni comprueban quién es la dueña (cualquiera con el UUID ve nombre, teléfono, correo y comprobante). Choca con RN-01; revisar en el Módulo 5 sin romper la reserva actual.
+- **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
+- `apps/mobile/` todavía **no está en git** (untracked).
+- Estado de las pruebas tras P0 (2026-12-02): `npm test` da 62/62 en verde. La prueba `it.fails` de concurrencia RN-04 en `m2-booking.contract.test.ts` falla a propósito: hoy se crean 20 de 20 citas. En P4 se cambia a `it(...)`.
+- `npm run lint` da 11 errores que ya existían en `src`: 8 en `inMemoryStore.ts` (se borra en P7), 2 en `appointment.service.ts` (se reescribe en P4) y 1 en `voucherOcr.ts`. Las pruebas no tienen errores de lint.
+- Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
+
+## Convenciones
+- Código, tipos y campos en inglés (`camelCase`); textos de UI en español.
+- Dinero `Decimal(10,2)` en BD (hoy `number` en memoria). Fechas UTC/ISO 8601; mostrar en `America/Guayaquil` con Luxon.
+- Validación Zod `.strict()` en todo body. Recurso ajeno → 404. Sin datos sensibles en logs.
+- Commits: `feat: ...` en español, citando RN/RF cuando aplique. Commit solo cuando la usuaria lo apruebe.
+- `.env` nunca se sube; mantener `.env.example` sin secretos.

@@ -59,8 +59,9 @@ async function sendReminders(): Promise<void> {
 async function sendEmail(to: string, subject: string, text: string): Promise<void> {
   const host = process.env.SMTP_HOST;
   if (!host) {
+    // RN-15: sin SMTP no se envía nada y no se registran datos de la clienta (correo, nombre, horario).
     // eslint-disable-next-line no-console
-    console.log(`[reminder] to=${to} subject=${subject} text=${text}`);
+    console.log('[reminder] SMTP_HOST no configurado: recordatorio por correo omitido');
     return;
   }
   const port = Number(process.env.SMTP_PORT ?? 587);

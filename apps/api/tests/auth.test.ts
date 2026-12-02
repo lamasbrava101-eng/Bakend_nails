@@ -110,7 +110,7 @@ describe('Module 1 auth + profiles', () => {
     expect(other.status).toBe(404);
   });
 
-  it('tech-sheet update and read', async () => {
+  it('tech-sheet update and read (solo alergias: privacidad de la ficha)', async () => {
     await request(app).post('/api/v1/auth/register').send({ email: 'i@test.com', password: 'password123' });
     const login = await request(app).post('/api/v1/auth/login').send({ email: 'i@test.com', password: 'password123' });
     const token = login.body.data.accessToken;
@@ -118,11 +118,35 @@ describe('Module 1 auth + profiles', () => {
     const put = await request(app)
       .put(`/api/v1/clients/${userId}/tech-sheet`)
       .set('Authorization', `Bearer ${token}`)
-      .send({ allergies: 'latex', nailType: 'gel', preferredTones: ['red', 'pink'], photoUrl: 'https://example.com/x.png' });
+      .send({ allergies: 'latex' });
     expect(put.status).toBe(200);
     const get = await request(app).get(`/api/v1/clients/${userId}/tech-sheet`).set('Authorization', `Bearer ${token}`);
     expect(get.status).toBe(200);
     expect(get.body.data.allergies).toBe('latex');
-    expect(get.body.data.preferredTones).toBe('red, pink');
+    expect(get.body.data).not.toHaveProperty('preferredTones');
+    expect(get.body.data).not.toHaveProperty('photoUrl');
+  });
+
+  it('tech-sheet rejects legacy fields (nailType, preferredTones, photoUrl)', async () => {
+    await request(app).post('/api/v1/auth/register').send({ email: 'j@test.com', password: 'password123' });
+    const login = await request(app).post('/api/v1/auth/login').send({ email: 'j@test.com', password: 'password123' });
+    const res = await request(app)
+      .put(`/api/v1/clients/${login.body.data.user.id}/tech-sheet`)
+      .set('Authorization', `Bearer ${login.body.data.accessToken}`)
+      .send({ allergies: 'latex', nailType: 'gel' });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('RN-01: client cannot update another client tech-sheet (404)', async () => {
+    await request(app).post('/api/v1/auth/register').send({ email: 'k1@test.com', password: 'password123' });
+    await request(app).post('/api/v1/auth/register').send({ email: 'k2@test.com', password: 'password123' });
+    const login1 = await request(app).post('/api/v1/auth/login').send({ email: 'k1@test.com', password: 'password123' });
+    const login2 = await request(app).post('/api/v1/auth/login').send({ email: 'k2@test.com', password: 'password123' });
+    const res = await request(app)
+      .put(`/api/v1/clients/${login2.body.data.user.id}/tech-sheet`)
+      .set('Authorization', `Bearer ${login1.body.data.accessToken}`)
+      .send({ allergies: 'x' });
+    expect(res.status).toBe(404);
   });
 });

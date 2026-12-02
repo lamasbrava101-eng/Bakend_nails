@@ -9,7 +9,7 @@ Fuente de verdad funcional del proyecto NailStudio. RF (Requisitos Funcionales),
 NailStudio es un sistema web para automatizar la gestión operativa de un estudio de manicura, eliminando la desorganización por reservas informales y mitigando pérdidas por inasistencias mediante un **abono de garantía obligatorio de $5.00**.
 
 - **Autora & Experta de Negocio:** Nayeli Bravo.
-- **Stack:** React.js (frontend web), React Native + Expo (app móvil cliente/manicurista), Node.js + Express (backend), MySQL 8 (BD).
+- **Stack:** React.js (frontend web), React Native + Expo (app móvil cliente/manicurista), Node.js + Express (backend), PostgreSQL en Supabase (BD, vía Prisma) y Supabase Storage (archivos: comprobantes de depósito).
 - **Arquitectura:** Cliente-Servidor en 3 Capas (Presentación, Lógica de Negocio, Datos).
 
 ---
@@ -45,6 +45,7 @@ NailStudio es un sistema web para automatizar la gestión operativa de un estudi
 ### RF-04 Reserva con depósito de garantía ($5.00)
 - Al agendar, la cita debe nacer en estado `PENDIENTE_PAGO` y bloquear el turno temporalmente por 15 minutos.
 - La clienta debe poder subir el comprobante de transferencia bancaria.
+- La foto del comprobante se guarda en almacenamiento en la nube (Supabase Storage, bucket privado). La BD guarda solo la ruta del archivo, nunca la imagen; el acceso se hace con URL firmada de corta duración generada por la API.
 - La administradora debe poder aprobar/rechazar el comprobante; al aprobar, la cita pasa a `CONFIRMADA` y se descuentan los $5.00 del saldo final.
 - Si se cumplen 15 minutos sin comprobante, el horario se libera automáticamente.
 
@@ -241,13 +242,15 @@ Respuesta OK: `{ data, meta? }`. Error: `{ error: { code, message, details } }`.
 - `client_tech_sheets` (id, client_id FK, allergies, nail_type, preferred_tones, photo_url, updated_at)
 - `catalog_services` (id, name, base_price DECIMAL(10,2), base_duration_min, active)
 - `catalog_effects` (id, name, price DECIMAL(10,2), duration_min, active)
-- `appointments` (id UUID, client_id FK, manicurist_id FK, start_at UTC, end_at UTC, status, price_total DECIMAL(10,2), duration_min, voucher_url, created_at, deleted_at)
+- `appointments` (id UUID, client_id FK, manicurist_id FK, start_at UTC, end_at UTC, status, price_total DECIMAL(10,2), duration_min, voucher_path (ruta del archivo en Supabase Storage), created_at, deleted_at)
 - `inventory_items` (id, name, unit, stock DECIMAL, critical_threshold, deleted_at)
 - `service_recipes` (id, service_id FK, item_id FK, quantity DECIMAL) — recetario
 - `appointment_inventory_consumption` (id, appointment_id FK, item_id FK, quantity DECIMAL)
 - `refresh_tokens` (id, user_id FK, token_hash, expires_at, revoked_at)
 
-Dinero: `Decimal(10,2)`. Fechas: UTC en BD, ISO 8601 en API.
+Dinero: `Decimal(10,2)`. Fechas: UTC en BD (`timestamptz`), ISO 8601 en API.
+
+Motor oficial: **PostgreSQL (Supabase)**, accedido solo desde la API mediante Prisma. Archivos (comprobantes): **Supabase Storage**, bucket privado; solo la API tiene la clave de servicio.
 
 ---
 
@@ -267,7 +270,9 @@ Dinero: `Decimal(10,2)`. Fechas: UTC en BD, ISO 8601 en API.
 - Toda consulta filtra por el usuario/rol autenticado. Nunca confíes en un id enviado por el cliente.
 - Recurso de otro usuario o de otro manicurista → 404, no 403.
 - Validar con Zod en la API siempre; rechazar campos no esperados.
-- Solo MySQL vía ORM/queries parametrizadas (sin SQL concatenado).
+- Solo PostgreSQL (Supabase) vía Prisma/queries parametrizadas (sin SQL concatenado).
+- Las credenciales de Supabase (`DATABASE_URL`, `DIRECT_URL`, `SUPABASE_SERVICE_ROLE_KEY`) viven solo en variables de entorno de la API; nunca en la app móvil ni en el frontend web.
+- Comprobantes en bucket privado; se exponen solo mediante URL firmada a quien tiene derecho a verlos.
 - Contraseñas con hash; refresh tokens guardados como hash.
 - Tokens de la app solo en almacenamiento seguro.
 - La app nunca maneja datos de tarjeta.
