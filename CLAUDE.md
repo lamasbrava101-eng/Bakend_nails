@@ -170,7 +170,8 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - `apps/mobile/` todavía **no está en git** (untracked).
 - Estado de las pruebas tras P7 (2026-12-02): `npm test` da 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
 - `npm run lint` (tras P7): limpio. En P7 se borró la variable `holder` sin usar de `voucherOcr.ts` (era el único error). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
-- `npx expo lint` en mobile (tras P6): 45 problemas que ya existían (15 errores, 30 advertencias; p. ej. `import/namespace` en `appointmentNotifications.ts`). P6 no agregó ninguno.
+- `npx expo lint` en mobile (2026-12-03): 42 problemas que ya existían (12 errores, 30 advertencias). Los 3 `import/namespace` de `appointmentNotifications.ts` desaparecieron al cargar `expo-notifications` bajo demanda.
+- **Expo Go:** `expo-notifications` se carga solo fuera de Expo Go (`getNotifications()` en `src/lib/appointmentNotifications.ts`): importarlo en Expo Go rompía con "Cannot find native module ExpoApplication". En Expo Go no hay recordatorios locales; en APK sí. La app no registra tokens push (los recordatorios del servidor van por correo/WhatsApp). `react-dom` fijado en `19.3.0` (igual que `react`) para que `npx expo install` no choque.
 - Las contraseñas de las usuarias sembradas están en el código (`seedUsers`): no usarlas en producción.
 
 ## Convenciones

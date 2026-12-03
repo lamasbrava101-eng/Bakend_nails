@@ -1,0 +1,176 @@
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useForm, Controller } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Screen } from '@/components/ui/Screen';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { resetPasswordApi } from '@/features/auth/api';
+import { ApiError } from '@/api/client';
+import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+
+const schema = z
+  .object({
+    token: z.string().min(1, 'Ingresa el código de recuperación'),
+    password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+    confirmPassword: z.string().min(8, 'Confirma tu nueva contraseña'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Las contraseñas no coinciden',
+    path: ['confirmPassword'],
+  });
+
+type FormValues = z.infer<typeof schema>;
+
+export default function ResetPasswordScreen() {
+  const params = useLocalSearchParams<{ token?: string }>();
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const {
+    control,
+    handleSubmit,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { token: '', password: '', confirmPassword: '' },
+  });
+
+  useEffect(() => {
+    if (typeof params.token === 'string' && params.token) {
+      setValue('token', params.token);
+    }
+  }, [params.token, setValue]);
+
+  const onSubmit = async (values: FormValues) => {
+    setServerError(null);
+    setSuccessMessage(null);
+    try {
+      const res = await resetPasswordApi(values.token.trim(), values.password);
+      setSuccessMessage(res.message);
+      setTimeout(() => {
+        router.replace('/(auth)/login');
+      }, 1200);
+    } catch (e) {
+      if (e instanceof ApiError) {
+        setServerError(e.message || 'No se pudo restablecer la contraseña');
+      } else {
+        setServerError('Error de red. Verifica tu conexión e inténtalo de nuevo.');
+      }
+    }
+  };
+
+  return (
+    <Screen contentStyle={styles.content}>
+      <View style={styles.card}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Nueva contraseña</Text>
+          <Text style={styles.subtitle}>
+            Ingresa el código de recuperación que recibiste y define tu nueva contraseña.
+          </Text>
+        </View>
+
+        <View style={styles.form}>
+          <Controller
+            control={control}
+            name="token"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label="Código de recuperación"
+                autoCapitalize="none"
+                value={value}
+                onBlur={onBlur}
+                onChangeText={onChange}
+                error={errors.token?.message}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="password"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label="Nueva contraseña"
+                secureTextEntry
+                value={value}
+                onBlur={onBlur}
+                onChangeText={onChange}
+                error={errors.password?.message}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="confirmPassword"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label="Confirmar nueva contraseña"
+                secureTextEntry
+                value={value}
+                onBlur={onBlur}
+                onChangeText={onChange}
+                error={errors.confirmPassword?.message}
+              />
+            )}
+          />
+
+          {!!serverError && <Text style={styles.error}>{serverError}</Text>}
+          {!!successMessage && <Text style={styles.success}>{successMessage}</Text>}
+
+          <Button
+            title={isSubmitting ? 'Guardando...' : 'Actualizar contraseña'}
+            onPress={handleSubmit(onSubmit)}
+            loading={isSubmitting}
+          />
+          <Button title="Volver al inicio de sesión" variant="ghost" onPress={() => router.replace('/(auth)/login')} />
+        </View>
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  card: {
+    backgroundColor: colors.pearl,
+    borderRadius: radius.xxl,
+    padding: spacing.xxl,
+    borderWidth: 1,
+    borderColor: colors.borderGoldSoft,
+    gap: spacing.lg,
+    ...shadow.soft,
+  },
+  header: {
+    gap: 6,
+  },
+  title: {
+    fontFamily: typography.fontFamily.serifBold,
+    fontSize: typography.size.xl,
+    color: colors.cacao,
+  },
+  subtitle: {
+    fontFamily: typography.fontFamily.sans,
+    fontSize: typography.size.sm,
+    color: colors.textMuted,
+    lineHeight: 20,
+  },
+  form: {
+    gap: spacing.md,
+  },
+  error: {
+    color: colors.dangerDark,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: typography.size.sm,
+  },
+  success: {
+    color: colors.success,
+    fontFamily: typography.fontFamily.sans,
+    fontSize: typography.size.sm,
+  },
+});

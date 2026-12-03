@@ -73,6 +73,9 @@ export function createApp() {
   // Citas (operación staff): consulta y registro de trabajo realizado
   api.get('/appointments', requireAuth, requireRole('ADMIN', 'MANICURIST'), appointmentController.staffList);
   api.patch('/appointments/:id/complete', requireAuth, requireRole('ADMIN', 'MANICURIST'), validate(completeAppointmentSchema), appointmentController.complete);
+  // Verificación del comprobante de anticipo (manicurista o administradora)
+  api.post('/appointments/:id/approve', requireAuth, requireRole('ADMIN', 'MANICURIST'), appointmentController.approve);
+  api.post('/appointments/:id/reject', requireAuth, requireRole('ADMIN', 'MANICURIST'), appointmentController.reject);
 
   api.use('/', appointmentRoutes);
   api.get('/studio-config', optionalAuth, studioConfigController.get);

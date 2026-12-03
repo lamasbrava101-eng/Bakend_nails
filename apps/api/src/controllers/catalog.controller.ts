@@ -59,9 +59,10 @@ export const catalogController = {
     }
   },
 
-  async listLengths(_req: Request, res: Response, next: NextFunction) {
+  async listLengths(req: Request, res: Response, next: NextFunction) {
     try {
-      const lengths = await catalogRepo.listLengths();
+      const includeInactive = req.query.includeInactive === 'true' || req.query.includeInactive === '1';
+      const lengths = await catalogRepo.listLengths(includeInactive);
       res.status(200).json({ data: lengths });
     } catch (e) {
       next(e);

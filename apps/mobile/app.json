@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Nb_nails",
+    "slug": "nb-nails-mobile",
+    "version": "1.0.0",
+    "scheme": "nbnails",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF5F0"
+    },
+    "android": {
+      "package": "com.nbnails.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FAF5F0",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Nb_nails necesita acceso a tus fotos para subir el comprobante de depósito.",
+          "cameraPermission": "Nb_nails necesita acceso a la cámara para tomar la foto del comprobante."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
