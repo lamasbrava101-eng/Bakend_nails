@@ -21,10 +21,12 @@ export default function ForgotPasswordScreen() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [resultMessage, setResultMessage] = useState<string | null>(null);
   const [devToken, setDevToken] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState('');
 
   const {
     control,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -37,7 +39,8 @@ export default function ForgotPasswordScreen() {
     setDevToken(null);
     try {
       const res = await forgotPasswordApi(values.email.trim());
-      setResultMessage(res.message);
+      setResultMessage(`${res.message} Revisa también la carpeta de spam. El código vence en 15 minutos.`);
+      setSentTo(values.email.trim());
       if (res.resetToken) setDevToken(res.resetToken);
     } catch (e) {
       if (e instanceof ApiError) {
@@ -54,7 +57,7 @@ export default function ForgotPasswordScreen() {
         <View style={styles.header}>
           <Text style={styles.title}>Recuperar contraseña</Text>
           <Text style={styles.subtitle}>
-            Ingresa tu correo y te enviaremos instrucciones para restablecer tu contraseña.
+            Ingresa tu correo y te enviaremos un código de 6 dígitos para crear una nueva contraseña.
           </Text>
         </View>
 
@@ -87,19 +90,22 @@ export default function ForgotPasswordScreen() {
           ) : null}
 
           <Button
-            title={isSubmitting ? 'Enviando...' : 'Enviar instrucciones'}
+            title={isSubmitting ? 'Enviando...' : 'Enviar código'}
             onPress={handleSubmit(onSubmit)}
             loading={isSubmitting}
           />
 
           <Button
-            title="Tengo un código / restablecer contraseña"
-            variant="secondary"
-            onPress={() =>
-              router.push(
-                (devToken ? `/(auth)/reset-password?token=${encodeURIComponent(devToken)}` : '/(auth)/reset-password') as Href,
-              )
-            }
+            title="Ya tengo el código"
+            variant={resultMessage ? 'primary' : 'secondary'}
+            onPress={() => {
+              const email = sentTo || getValues('email').trim();
+              const qs = new URLSearchParams();
+              if (email) qs.set('email', email);
+              if (devToken) qs.set('token', devToken);
+              const suffix = qs.toString() ? `?${qs.toString()}` : '';
+              router.push(`/(auth)/reset-password${suffix}` as Href);
+            }}
           />
           <Button title="Volver al inicio de sesión" variant="ghost" onPress={() => router.replace('/(auth)/login')} />
         </View>

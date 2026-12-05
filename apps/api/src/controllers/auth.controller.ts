@@ -100,8 +100,8 @@ export const authController = {
 
   async resetPassword(req: Request, res: Response, next: NextFunction) {
     try {
-      const { token, password } = req.body;
-      const result = await authService.resetPassword(token, password);
+      const { email, token, password } = req.body;
+      const result = await authService.resetPassword(email, token, password);
       res.status(200).json({ data: result });
     } catch (e) {
       next(e);

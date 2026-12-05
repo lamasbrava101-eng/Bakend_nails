@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import nodemailer from 'nodemailer';
+import { sendMail } from '../utils/mailer.js';
 import { appointmentRepo } from '../repositories/appointment.repo.js';
 import { expirePendingAppointments } from '../services/appointment.service.js';
 import { processWhatsApp1hReminders } from '../services/reminder.service.js';
@@ -52,27 +52,6 @@ async function sendReminders(): Promise<void> {
 }
 
 async function sendEmail(to: string, subject: string, text: string): Promise<void> {
-  const host = process.env.SMTP_HOST;
-  if (!host) {
-    // RN-15: sin SMTP no se envía nada y no se registran datos de la clienta (correo, nombre, horario).
-    // eslint-disable-next-line no-console
-    console.log('[reminder] SMTP_HOST no configurado: recordatorio por correo omitido');
-    return;
-  }
-  const port = Number(process.env.SMTP_PORT ?? 587);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.SMTP_FROM ?? user ?? 'no-reply@nailstudio.local';
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: user ? { user, pass: pass ?? '' } : undefined,
-  });
-  try {
-    await transporter.sendMail({ from, to, subject, text });
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to send reminder email:', e);
-  }
+  // RN-15: sin proveedor de correo no se envía nada y no se registran datos de la clienta
+  await sendMail({ to, subject, text });
 }

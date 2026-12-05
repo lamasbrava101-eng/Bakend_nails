@@ -30,6 +30,6 @@ export async function forgotPasswordApi(email: string): Promise<ForgotPasswordRe
   return apiPost<ForgotPasswordResult>('/auth/forgot-password', { email });
 }
 
-export async function resetPasswordApi(token: string, password: string): Promise<ResetPasswordResult> {
-  return apiPost<ResetPasswordResult>('/auth/reset-password', { token, password });
+export async function resetPasswordApi(email: string, token: string, password: string): Promise<ResetPasswordResult> {
+  return apiPost<ResetPasswordResult>('/auth/reset-password', { email, token, password });
 }

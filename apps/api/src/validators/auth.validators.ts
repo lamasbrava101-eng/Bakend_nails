@@ -25,7 +25,8 @@ export const forgotPasswordSchema = z
 
 export const resetPasswordSchema = z
   .object({
-    token: z.string().min(1),
+    email: z.string().email(),
+    token: z.string().regex(/^\s*\d{6}\s*$/, 'El código tiene 6 dígitos'),
     password: z.string().min(8),
   })
   .strict();

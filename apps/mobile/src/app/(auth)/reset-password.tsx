@@ -13,7 +13,8 @@ import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 const schema = z
   .object({
-    token: z.string().min(1, 'Ingresa el código de recuperación'),
+    email: z.string().min(1, 'Ingresa tu correo').email('Correo inválido'),
+    token: z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 dígitos'),
     password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
     confirmPassword: z.string().min(8, 'Confirma tu nueva contraseña'),
   })
@@ -25,7 +26,7 @@ const schema = z
 type FormValues = z.infer<typeof schema>;
 
 export default function ResetPasswordScreen() {
-  const params = useLocalSearchParams<{ token?: string }>();
+  const params = useLocalSearchParams<{ token?: string; email?: string }>();
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -36,20 +37,23 @@ export default function ResetPasswordScreen() {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { token: '', password: '', confirmPassword: '' },
+    defaultValues: { email: '', token: '', password: '', confirmPassword: '' },
   });
 
   useEffect(() => {
     if (typeof params.token === 'string' && params.token) {
       setValue('token', params.token);
     }
-  }, [params.token, setValue]);
+    if (typeof params.email === 'string' && params.email) {
+      setValue('email', params.email);
+    }
+  }, [params.token, params.email, setValue]);
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
     setSuccessMessage(null);
     try {
-      const res = await resetPasswordApi(values.token.trim(), values.password);
+      const res = await resetPasswordApi(values.email.trim(), values.token.trim(), values.password);
       setSuccessMessage(res.message);
       setTimeout(() => {
         router.replace('/(auth)/login');
@@ -69,18 +73,34 @@ export default function ResetPasswordScreen() {
         <View style={styles.header}>
           <Text style={styles.title}>Nueva contraseña</Text>
           <Text style={styles.subtitle}>
-            Ingresa el código de recuperación que recibiste y define tu nueva contraseña.
+            Escribe el código de 6 dígitos que llegó a tu correo y elige tu nueva contraseña.
           </Text>
         </View>
 
         <View style={styles.form}>
           <Controller
             control={control}
+            name="email"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <Input
+                label="Correo"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={value}
+                onBlur={onBlur}
+                onChangeText={onChange}
+                error={errors.email?.message}
+              />
+            )}
+          />
+          <Controller
+            control={control}
             name="token"
             render={({ field: { onChange, onBlur, value } }) => (
               <Input
-                label="Código de recuperación"
-                autoCapitalize="none"
+                label="Código de 6 dígitos"
+                keyboardType="number-pad"
+                maxLength={6}
                 value={value}
                 onBlur={onBlur}
                 onChangeText={onChange}

@@ -88,14 +88,34 @@ describe('P2: auth en PostgreSQL', () => {
     expect(resetToken).toEqual(expect.any(String)); // expuesto solo fuera de producción
 
     const results = await Promise.allSettled(
-      ['Nueva1234', 'Otra12345', 'Tercera123'].map((password) => authService.resetPassword(resetToken, password)),
+      ['Nueva1234', 'Otra12345', 'Tercera123'].map((password) =>
+        authService.resetPassword('olvido@test.com', resetToken, password),
+      ),
     );
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(results.filter((r) => r.status === 'rejected')).toHaveLength(2);
 
     // Por HTTP, reutilizar el código ya consumido -> 400
-    const reuse = await request(app).post(`${API}/auth/reset-password`).send({ token: resetToken, password: 'Cuarta1234' });
+    const reuse = await request(app)
+      .post(`${API}/auth/reset-password`)
+      .send({ email: 'olvido@test.com', token: resetToken, password: 'Cuarta1234' });
     expect(reuse.status).toBe(400);
+  });
+
+  it('recuperación de clave: un código equivocado anula el vigente (anti fuerza bruta)', async () => {
+    await registerClient('bruta@test.com');
+    const forgot = await request(app).post(`${API}/auth/forgot-password`).send({ email: 'bruta@test.com' });
+    const code = forgot.body.data.resetToken as string;
+    expect(code).toMatch(/^\d{6}$/);
+    const wrong = code === '000000' ? '000001' : '000000';
+    const bad = await request(app)
+      .post(`${API}/auth/reset-password`)
+      .send({ email: 'bruta@test.com', token: wrong, password: 'Nueva1234' });
+    expect(bad.status).toBe(400);
+    const afterBad = await request(app)
+      .post(`${API}/auth/reset-password`)
+      .send({ email: 'bruta@test.com', token: code, password: 'Nueva1234' });
+    expect(afterBad.status).toBe(400);
   });
 
   it('recuperación de clave: pedir un código nuevo invalida el anterior', async () => {
@@ -104,7 +124,7 @@ describe('P2: auth en PostgreSQL', () => {
     await request(app).post(`${API}/auth/forgot-password`).send({ email: 'dos@test.com' });
     const old = await request(app)
       .post(`${API}/auth/reset-password`)
-      .send({ token: first.body.data.resetToken, password: 'Nueva1234' });
+      .send({ email: 'dos@test.com', token: first.body.data.resetToken, password: 'Nueva1234' });
     expect(old.status).toBe(400);
   });
 

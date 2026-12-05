@@ -91,7 +91,7 @@ export const authService = {
     if (!user || user.deletedAt) {
       return { message: 'Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña.' };
     }
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 min
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 min
     const { token } = await passwordResetTokensRepo.create(user.id, expiresAt);
     await sendPasswordResetEmail(user.email, token);
     const exposeToken = env.nodeEnv !== 'production' || process.env.EXPOSE_RESET_TOKEN === 'true';
@@ -101,14 +101,16 @@ export const authService = {
     };
   },
 
-  async resetPassword(token: string, newPassword: string) {
-    const record = await passwordResetTokensRepo.findByToken(token);
+  async resetPassword(email: string, code: string, newPassword: string) {
+    const invalid = () =>
+      new AppError('VALIDATION_ERROR', 400, 'El código es incorrecto o expiró. Solicita un código nuevo.');
+    const user = await usersRepo.findByEmail(email);
+    if (!user || user.deletedAt) throw invalid();
+    const record = await passwordResetTokensRepo.findByCode(user.id, code.trim());
     if (!record || record.usedAt || new Date(record.expiresAt).getTime() < Date.now()) {
-      throw new AppError('VALIDATION_ERROR', 400, 'El código de recuperación es inválido o ha expirado');
-    }
-    const user = await usersRepo.findById(record.userId);
-    if (!user || user.deletedAt) {
-      throw new AppError('VALIDATION_ERROR', 400, 'El código de recuperación es inválido o ha expirado');
+      // Un intento fallido anula el código vigente: con 6 dígitos no se puede probar al azar
+      await passwordResetTokensRepo.invalidateAll(user.id);
+      throw invalid();
     }
     // Primero se "reclama" el código (solo una petición puede hacerlo) y luego se cambia la clave
     const claimed = await passwordResetTokensRepo.markUsed(record.id);

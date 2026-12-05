@@ -16,7 +16,7 @@ Raíz: `C:\Users\Naye\Downloads\desarrollo6to`
 | `docs/` | `DERCAS.md` (especificación), `DEPLOYMENT.md`, `AGENT-ORCHESTRATION.md` |
 | `.agents/` | Agentes orquestador, diseño, backend, frontend |
 
-API en producción: `https://bakend-nails.onrender.com/api/v1` (Render). La app lee `EXPO_PUBLIC_API_URL`.
+API en producción: `https://frontend-nails.onrender.com/api/v1` (Render, plan Free: la primera petición puede tardar ~60 s). La app lee `EXPO_PUBLIC_API_URL`.
 
 **Datos (decisión confirmada 2026-12-02):** la base oficial es **PostgreSQL en Supabase**, a la que solo entra la API, vía **Prisma**. Los comprobantes de depósito van a **Supabase Storage** (bucket privado): la BD guarda solo la ruta y la API entrega URL firmadas de corta duración. Las claves de Supabase viven solo en el `.env` de la API, nunca en la app ni en la web.
 
