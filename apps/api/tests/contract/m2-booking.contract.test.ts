@@ -74,7 +74,8 @@ describe('Contrato M2: reservas y depósito', () => {
     expect(appt.endAt).toBe(block.endAt);
     expect(appt.voucherUploadedAt).toEqual(expect.any(String));
     expect(appt.voucherUrl).toEqual(expect.any(String));
-    expect(appt).not.toHaveProperty('salonLocation');
+    // Carrito: con el comprobante aceptado por el OCR la clienta ya ve la ubicación
+    expect(appt).toHaveProperty('salonLocation');
 
     const quote = await request(app)
       .post(`${API}/quote`)
@@ -232,7 +233,8 @@ describe('Contrato M2: reservas y depósito', () => {
     expect(publicCfg.body.data).not.toHaveProperty('mapsUrl');
     expect(publicCfg.body.data.depositAmount).toBe(5);
 
-    const { res } = await book(futureWorkingDate());
+    // Sin comprobante todavía: la ubicación no se revela (regla del carrito)
+    const { res } = await book(futureWorkingDate(), { voucherData: undefined });
     const id = res.body.data.id;
     const pending = await request(app).get(`${API}/appointments/${id}`).set(withToken(res));
     expect(pending.body.data).not.toHaveProperty('salonLocation');

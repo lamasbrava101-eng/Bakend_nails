@@ -24,6 +24,18 @@ const shiftSchema = z
   })
   .strict();
 
+const hhmmStrict = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:mm)');
+const toMinutes =(hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+const openingHoursSchema = z
+  .object({
+    day: z.coerce.number().int().min(0).max(6),
+    open: hhmmStrict,
+    close: hhmmStrict,
+  })
+  .strict()
+  .refine((h) => toMinutes(h.open) < toMinutes(h.close), { message: 'La apertura debe ser antes del cierre' });
+
 const blockedSlotSchema = z
   .object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -50,6 +62,15 @@ export const studioConfigSchema = z
     workingDays: z.array(z.coerce.number().int().min(0).max(6)).optional(),
     blockedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional(),
     blockedSlots: z.array(blockedSlotSchema).optional(),
+    // horario de atención (carrito): días ausentes = cerrado
+    openingHours: z
+      .array(openingHoursSchema)
+      .max(7)
+      .refine((list) => new Set(list.map((h) => h.day)).size === list.length, { message: 'Cada día solo puede aparecer una vez' })
+      .optional(),
+    slotIntervalMin: z.coerce.number().int().refine((n) => [15, 30, 60].includes(n), { message: 'Intervalo: 15, 30 o 60 minutos' }).optional(),
+    bufferMin: z.coerce.number().int().min(0).max(120).optional(),
+    paymentWindowMin: z.coerce.number().int().refine((n) => [10, 15, 30].includes(n), { message: 'Tiempo para pagar: 10, 15 o 30 minutos' }).optional(),
     // textos/mensajes personalizables
     brandName: z.string().optional(),
     homeWelcomeTitle: z.string().optional(),

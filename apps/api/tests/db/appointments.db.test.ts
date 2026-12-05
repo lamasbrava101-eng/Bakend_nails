@@ -83,7 +83,12 @@ describe('P4: RN-04 en la base de datos (EXCLUDE appointments_no_overlap)', () =
         clientId: null, clientName: 'X', clientPhone: '+593900000000', clientEmail: 'x@test.com',
         serviceId: svc.id, serviceName: svc.name, length: 'M' as const, effectIds: [], includeRemoval: false,
         startAt, endAt: new Date(startAt.getTime() + 3 * 3600_000), durationMin: 60, priceTotal: 10,
+        durationMinMin: 60, durationMaxMin: 60, paymentDeadline: new Date(Date.now() + 15 * 60_000),
         depositAmount: 5, voucherPath: null, voucherUploadedAt: null,
+        items: [{
+          serviceId: svc.id, serviceName: svc.name, area: 'HANDS' as const, length: 'M' as const, effectIds: [],
+          includeRemoval: false, price: 10, durationMinMin: 60, durationMaxMin: 60,
+        }],
       };
       const results = await settle(
         Array.from({ length: 20 }, () => appointmentRepo.create({ ...input, id: randomUUID(), accessTokenHash: randomUUID() })),
@@ -97,7 +102,11 @@ describe('P4: RN-04 en la base de datos (EXCLUDE appointments_no_overlap)', () =
   it('una cita EXPIRED libera el turno de inmediato (sale del índice parcial)', async () => {
     const date = futureWorkingDate();
     const appt = await bookWithoutVoucher(date);
-    await db().appointment.update({ where: { id: appt.id }, data: { createdAt: new Date(Date.now() - 16 * 60_000) } });
+    // Plazo de pago vencido (carrito: cada cita guarda su payment_deadline)
+    await db().appointment.update({
+      where: { id: appt.id },
+      data: { createdAt: new Date(Date.now() - 16 * 60_000), paymentDeadline: new Date(Date.now() - 60_000) },
+    });
     const again = await book(date);
     expect(again.res.status).toBe(201);
     expect(again.res.body.data.startAt).toBe(appt.startAt);
@@ -113,12 +122,15 @@ describe('P4: RN-04 en la base de datos (EXCLUDE appointments_no_overlap)', () =
     expect(res.body.data).not.toHaveProperty('depositAmount'); // el contrato JSON no cambia
   });
 
-  it('RN-05: expira solo PENDING_PAYMENT sin comprobante con más de 15 min', async () => {
+  it('RN-05: expira solo PENDING_PAYMENT sin comprobante con el plazo vencido', async () => {
     const stale = await bookWithoutVoucher(futureWorkingDate(3));
     const fresh = await bookWithoutVoucher(futureWorkingDate(4));
     const withVoucher = (await book(futureWorkingDate(5))).res.body.data;
     const old = new Date(Date.now() - 16 * 60_000);
-    await db().appointment.updateMany({ where: { id: { in: [stale.id, withVoucher.id] } }, data: { createdAt: old } });
+    await db().appointment.updateMany({
+      where: { id: { in: [stale.id, withVoucher.id] } },
+      data: { createdAt: old, paymentDeadline: new Date(Date.now() - 60_000) },
+    });
 
     expect(await expirePendingAppointments()).toBe(1);
     expect(await expirePendingAppointments()).toBe(0); // idempotente

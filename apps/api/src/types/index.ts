@@ -48,6 +48,8 @@ export interface TechSheetRecord {
 
 export type ServiceCategory = 'ACRYLIC' | 'SOFT_GEL' | 'SEMI_PERMANENT' | 'NAIL_ART';
 export type EffectType = 'EFFECT' | 'REMOVAL';
+export type ServiceArea = 'HANDS' | 'FEET';
+export type NailLengthCode = 'S' | 'M' | 'L' | 'XL';
 
 export interface CatalogServiceRecord {
   id: string;
@@ -56,10 +58,16 @@ export interface CatalogServiceRecord {
   description: string | null;
   imageUrl: string | null;
   basePrice: number;
+  /** Compatibilidad: igual a durationMaxMin. */
   baseDurationMin: number;
   removalPrice: number;
   removalDurationMin: number;
   active: boolean;
+  /** Manos o pies: el largo de uña solo aplica a HANDS. */
+  area: ServiceArea;
+  /** Rango de duración: solo los servicios suman tiempo. */
+  durationMinMin: number;
+  durationMaxMin: number;
 }
 
 export interface CatalogEffectRecord {
@@ -90,6 +98,19 @@ export type AppointmentStatus =
 
 export type Reminder1hStatus = 'PENDING' | 'SENT' | 'SKIPPED';
 
+/** Un servicio dentro de una cita (carrito). Precio y duración copiados al reservar. */
+export interface AppointmentItemRecord {
+  serviceId: string;
+  serviceName: string;
+  area: ServiceArea;
+  length: NailLengthCode | null;
+  effectIds: string[];
+  includeRemoval: boolean;
+  price: number;
+  durationMinMin: number;
+  durationMaxMin: number;
+}
+
 export interface AppointmentRecord {
   id: string;
   clientId?: string | null;
@@ -104,6 +125,13 @@ export interface AppointmentRecord {
   startAt: string;
   endAt: string;
   durationMin: number;
+  /** Rango total de la cita (citas viejas: igual a durationMin). */
+  durationMinMin: number;
+  durationMaxMin: number;
+  /** Límite para subir el comprobante (null en citas anteriores al carrito). */
+  paymentDeadline: string | null;
+  /** Servicios de la cita; en citas viejas, uno armado con sus columnas. */
+  items: AppointmentItemRecord[];
   priceTotal: number;
   status: AppointmentStatus;
   /** En respuestas: URL firmada de corta duración (P5). Nunca se guarda en la BD. */
@@ -167,6 +195,13 @@ export interface BlockedSlotRecord {
   startTime: string; // HH:mm (inicio del turno)
 }
 
+/** Horario de atención de un día de la semana (hora local del estudio). */
+export interface OpeningHoursRecord {
+  day: number; // 0=Domingo ... 6=Sábado
+  open: string; // HH:mm
+  close: string; // HH:mm
+}
+
 export interface StudioConfigRecord {
   depositAmount: number;
   recipientIdNumber: string;
@@ -185,6 +220,11 @@ export interface StudioConfigRecord {
   workingDays: number[]; // 0..6 (0=Domingo ... 6=Sábado), por defecto Lun-Sáb
   blockedDates: string[]; // YYYY-MM-DD (día completo sin atención)
   blockedSlots: BlockedSlotRecord[]; // bloqueos puntuales por fecha y turno
+  // Agenda por horario de atención (carrito)
+  openingHours: OpeningHoursRecord[]; // días ausentes = cerrado; workingDays se mantiene sincronizado
+  slotIntervalMin: number; // 15 | 30 | 60: cada cuánto se ofrece una hora de inicio
+  bufferMin: number; // limpieza entre clientas
+  paymentWindowMin: number; // 10 | 15 | 30: plazo para subir el comprobante
   // Textos/mensajes personalizables de la app
   brandName: string;
   homeWelcomeTitle: string;

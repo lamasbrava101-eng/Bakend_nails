@@ -1,21 +1,31 @@
 import { z } from 'zod';
-import { lengthCodeEnum } from './catalog.validators.js';
+import { cartItemsSchema, lengthCodeEnum } from './catalog.validators.js';
 
-export const createAppointmentSchema = z
+const bookingCommon = {
+  clientId: z.string().min(1).optional(),
+  clientName: z.string().min(1),
+  clientPhone: z.string().min(1),
+  clientEmail: z.string().email(),
+  startAt: z.string().min(1),
+  voucherUrl: z.string().min(1).optional(),
+  voucherData: z.string().min(1).optional(),
+};
+
+/** Formato de un solo servicio y turno fijo (M2: web y app anteriores). */
+export const singleAppointmentSchema = z
   .object({
-    clientId: z.string().min(1).optional(),
-    clientName: z.string().min(1),
-    clientPhone: z.string().min(1),
-    clientEmail: z.string().email(),
+    ...bookingCommon,
     serviceId: z.string().min(1),
     length: lengthCodeEnum,
     effectIds: z.array(z.string().min(1)).default([]),
     includeRemoval: z.boolean().default(false),
-    startAt: z.string().min(1),
-    voucherUrl: z.string().min(1).optional(),
-    voucherData: z.string().min(1).optional(),
   })
   .strict();
+
+/** Carrito: 1 a 3 servicios, hora de inicio libre dentro del horario de atención. */
+export const cartAppointmentSchema = z.object({ ...bookingCommon, items: cartItemsSchema }).strict();
+
+export const createAppointmentSchema = z.union([singleAppointmentSchema, cartAppointmentSchema]);
 
 export const voucherSchema = z
   .object({
@@ -48,6 +58,8 @@ export const completeAppointmentSchema = z
   .strict();
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
+export type SingleAppointmentInput = z.infer<typeof singleAppointmentSchema>;
+export type CartAppointmentInput = z.infer<typeof cartAppointmentSchema>;
 export type VoucherInput = z.infer<typeof voucherSchema>;
 export type CancelAppointmentInput = z.infer<typeof cancelAppointmentSchema>;
 export type AppointmentLogInput = z.infer<typeof appointmentLogSchema>;

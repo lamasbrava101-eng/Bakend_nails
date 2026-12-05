@@ -82,6 +82,8 @@ const SEED_SERVICES = [
   { name: 'Soft Gel Largo', category: 'SOFT_GEL', description: 'Soft gel para uñas largas.', imageUrl: UNSPLASH(NAIL_B), basePrice: 18, baseDurationMin: 75, removalPrice: 4, removalDurationMin: 20 },
   { name: 'Nail Art Minimalista', category: 'NAIL_ART', description: 'Diseños minimalistas a mano alzada.', imageUrl: UNSPLASH(NAIL_A), basePrice: 10, baseDurationMin: 40, removalPrice: 3, removalDurationMin: 15 },
   { name: 'Nail Art Premium', category: 'NAIL_ART', description: 'Arte detallado con piedras y efectos.', imageUrl: UNSPLASH(NAIL_B), basePrice: 22, baseDurationMin: 90, removalPrice: 3, removalDurationMin: 15 },
+  // Carrito: servicio de pies (no lleva largo de uña). Solo se siembra en una base vacía (desarrollo y pruebas).
+  { name: 'Pedicure', category: 'SEMI_PERMANENT', description: 'Limpieza, cuidado de cutícula y esmaltado de pies.', imageUrl: UNSPLASH(NAIL_A), basePrice: 15, baseDurationMin: 70, durationMinMin: 60, durationMaxMin: 70, area: 'FEET', removalPrice: 0, removalDurationMin: 0 },
 ] as const;
 
 const SEED_EFFECTS = [
@@ -109,7 +111,22 @@ export async function seedCatalog(): Promise<{ services: number; effects: number
   const db = getPrisma();
   const out = { services: 0, effects: 0, lengths: 0 };
   if ((await db.catalogService.count()) === 0) {
-    for (const s of SEED_SERVICES) await db.catalogService.create({ data: { ...s } });
+    for (const s of SEED_SERVICES) {
+      // Rango de duración: los servicios sembrados empiezan con mínimo = máximo = su duración base
+      const { durationMinMin, durationMaxMin, area, ...rest } = s as typeof s & {
+        durationMinMin?: number;
+        durationMaxMin?: number;
+        area?: 'HANDS' | 'FEET';
+      };
+      await db.catalogService.create({
+        data: {
+          ...rest,
+          area: area ?? 'HANDS',
+          durationMinMin: durationMinMin ?? s.baseDurationMin,
+          durationMaxMin: durationMaxMin ?? s.baseDurationMin,
+        },
+      });
+    }
     out.services = SEED_SERVICES.length;
   }
   if ((await db.catalogEffect.count()) === 0) {

@@ -27,9 +27,14 @@ function isStaffRole(role: unknown): role is 'ADMIN' | 'MANICURIST' {
   return role === 'ADMIN' || role === 'MANICURIST';
 }
 
+/**
+ * Ubicación exacta para la clienta: cita CONFIRMED/COMPLETED, o PENDING_PAYMENT con comprobante ya aceptado
+ * por el OCR (el archivo solo se guarda si el OCR lo aceptó, así que basta `voucherUploadedAt`).
+ * Nunca en CANCELLED (incluye comprobante rechazado por la manicurista) ni EXPIRED.
+ */
 function canRevealSalonLocation(appt: AppointmentRecord): boolean {
-  // Ubicación exacta para clienta: solo con depósito validado/cita confirmada o completada
-  return appt.status === 'CONFIRMED' || appt.status === 'COMPLETED';
+  if (appt.status === 'CONFIRMED' || appt.status === 'COMPLETED') return true;
+  return appt.status === 'PENDING_PAYMENT' && Boolean(appt.voucherUploadedAt);
 }
 
 interface SalonLocation {
@@ -85,19 +90,30 @@ export const appointmentController = {
   async availability(req: Request, res: Response, next: NextFunction) {
     try {
       const date = req.query.date;
-      const durationRaw = req.query.durationMin;
       if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         throw new AppError('VALIDATION_ERROR', 422, 'Invalid date');
       }
-      let durationMin: number | undefined;
-      if (durationRaw !== undefined) {
-        const n = Number(durationRaw);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new AppError('VALIDATION_ERROR', 422, 'Invalid durationMin');
+      /** Minutos positivos (máx. 24 h) o undefined si no viene; otro valor → 422. */
+      const minutes = (name: string): number | undefined => {
+        const raw = req.query[name];
+        if (raw === undefined) return undefined;
+        const n = Number(raw);
+        if (typeof raw !== 'string' || !Number.isInteger(n) || n <= 0 || n > 24 * 60) {
+          throw new AppError('VALIDATION_ERROR', 422, `Invalid ${name}`);
         }
-        durationMin = n;
+        return n;
+      };
+      // Formato anterior: se valida igual que antes y se ignora (los turnos son fijos)
+      if (req.query.durationMin !== undefined) {
+        const n = Number(req.query.durationMin);
+        if (!Number.isFinite(n) || n <= 0) throw new AppError('VALIDATION_ERROR', 422, 'Invalid durationMin');
       }
-      const data = await appointmentService.availability(date, durationMin);
+      const durationMaxMin = minutes('durationMaxMin');
+      const durationMinMin = minutes('durationMinMin');
+      if (durationMinMin !== undefined && durationMaxMin === undefined) {
+        throw new AppError('VALIDATION_ERROR', 422, 'durationMaxMin is required');
+      }
+      const data = await appointmentService.availability(date, { durationMinMin, durationMaxMin });
       res.status(200).json({ data });
     } catch (e) {
       next(e);

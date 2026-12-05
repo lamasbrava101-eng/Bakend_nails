@@ -1,5 +1,5 @@
 import { getPrisma } from '../db/prisma.js';
-import { isUniqueViolation, isUuid, num } from '../db/mappers.js';
+import { isCheckViolation, isUniqueViolation, isUuid, num } from '../db/mappers.js';
 import type { CatalogEffect, CatalogService, NailLength } from '../generated/prisma/client.js';
 import { AppError } from '../utils/errors.js';
 import type {
@@ -30,7 +30,37 @@ function serviceRecord(s: CatalogService): CatalogServiceRecord {
     removalPrice: num(s.removalPrice),
     removalDurationMin: s.removalDurationMin,
     active: s.active,
+    area: s.area,
+    durationMinMin: s.durationMinMin,
+    durationMaxMin: s.durationMaxMin,
   };
+}
+
+/**
+ * Rango de duración final de un servicio. Compatibilidad: si solo llega `baseDurationMin` (app/web viejas),
+ * mínimo = máximo = esa duración. `baseDurationMin` siempre se guarda igual al máximo.
+ */
+function resolveDurations(
+  current: { durationMinMin: number; durationMaxMin: number } | null,
+  input: { baseDurationMin?: number; durationMinMin?: number; durationMaxMin?: number },
+): { durationMinMin: number; durationMaxMin: number; baseDurationMin: number } | null {
+  let min = current?.durationMinMin;
+  let max = current?.durationMaxMin;
+  if (input.durationMinMin === undefined && input.durationMaxMin === undefined && input.baseDurationMin !== undefined) {
+    min = input.baseDurationMin;
+    max = input.baseDurationMin;
+  } else {
+    if (input.durationMinMin !== undefined) min = input.durationMinMin;
+    if (input.durationMaxMin !== undefined) max = input.durationMaxMin;
+    // Alta con solo uno de los dos: el otro toma el mismo valor
+    if (min === undefined) min = max;
+    if (max === undefined) max = min;
+  }
+  if (min === undefined || max === undefined) return null;
+  if (min <= 0 || min > max) {
+    throw new AppError('VALIDATION_ERROR', 422, 'La duración mínima debe ser mayor que 0 y no puede superar la máxima');
+  }
+  return { durationMinMin: min, durationMaxMin: max, baseDurationMin: max };
 }
 
 function effectRecord(e: CatalogEffect): CatalogEffectRecord {
@@ -83,6 +113,8 @@ export const catalogRepo = {
     return s ? serviceRecord(s) : null;
   },
   async createService(input: CreateServiceInput): Promise<CatalogServiceRecord> {
+    const durations = resolveDurations(null, input);
+    if (!durations) throw new AppError('VALIDATION_ERROR', 422, 'Indica la duración del servicio');
     const s = await getPrisma().catalogService.create({
       data: {
         name: input.name,
@@ -90,7 +122,8 @@ export const catalogRepo = {
         description: input.description ?? null,
         imageUrl: input.imageUrl ?? null,
         basePrice: input.basePrice,
-        baseDurationMin: input.baseDurationMin,
+        ...durations,
+        area: input.area ?? 'HANDS',
         removalPrice: input.removalPrice ?? 0,
         removalDurationMin: input.removalDurationMin ?? 0,
         active: input.active ?? true,
@@ -100,8 +133,27 @@ export const catalogRepo = {
   },
   async updateService(id: string, patch: UpdateServiceInput): Promise<CatalogServiceRecord | null> {
     if (!isUuid(id)) return null;
-    const { count } = await getPrisma().catalogService.updateMany({ where: { id, deletedAt: null }, data: defined(patch) });
-    return count === 0 ? null : this.findService(id);
+    const { baseDurationMin, durationMinMin, durationMaxMin, ...rest } = patch;
+    const touchesDuration = [baseDurationMin, durationMinMin, durationMaxMin].some((v) => v !== undefined);
+    let durations: Partial<ReturnType<typeof resolveDurations>> = {};
+    if (touchesDuration) {
+      const current = await this.findService(id);
+      if (!current) return null;
+      durations = resolveDurations(current, { baseDurationMin, durationMinMin, durationMaxMin }) ?? {};
+    }
+    try {
+      // Condición de carrera entre dos ediciones: el CHECK de la BD (0 < mín ≤ máx) es el respaldo
+      const { count } = await getPrisma().catalogService.updateMany({
+        where: { id, deletedAt: null },
+        data: { ...defined(rest), ...durations },
+      });
+      return count === 0 ? null : this.findService(id);
+    } catch (e) {
+      if (isCheckViolation(e)) {
+        throw new AppError('VALIDATION_ERROR', 422, 'La duración mínima debe ser mayor que 0 y no puede superar la máxima');
+      }
+      throw e;
+    }
   },
   async deleteService(id: string): Promise<boolean> {
     if (!isUuid(id)) return false;

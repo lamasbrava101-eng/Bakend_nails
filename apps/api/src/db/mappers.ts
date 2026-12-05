@@ -54,6 +54,13 @@ export function isWriteConflict(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2034';
 }
 
+/** Violación de una restricción CHECK (Postgres 23514), p. ej. el rango de duración de un servicio. */
+export function isCheckViolation(e: unknown): boolean {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const cause = (e.meta as { driverAdapterError?: { cause?: { code?: string } } } | undefined)?.driverAdapterError?.cause;
+  return cause?.code === '23514' || /check constraint/i.test(e.message);
+}
+
 /** Violación de restricción UNIQUE (P2002). */
 export function isUniqueViolation(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';

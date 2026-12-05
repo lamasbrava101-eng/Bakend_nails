@@ -41,6 +41,7 @@ describe('P3: catálogo en PostgreSQL', () => {
       'Soft Gel Largo',
       'Nail Art Minimalista',
       'Nail Art Premium',
+      'Pedicure', // carrito: servicio de pies sembrado al final
     ]);
     const lengths = (await request(app).get(`${API}/catalog/lengths`)).body.data.map((l: { code: string }) => l.code);
     expect(lengths).toEqual(['S', 'M', 'L', 'XL']);

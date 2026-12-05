@@ -1,26 +1,66 @@
 /**
- * Citas y bitácora sobre PostgreSQL (P4).
+ * Citas y bitÃ¡cora sobre PostgreSQL (P4).
  *
  * Reglas:
- *  - RN-04: la restricción EXCLUDE "appointments_no_overlap" es el árbitro final. `create` traduce
- *    su violación (23P01) a 409 APPOINTMENT_OVERLAP; el chequeo previo del servicio solo da un error temprano.
+ *  - RN-04: la restricciÃ³n EXCLUDE "appointments_no_overlap" es el Ã¡rbitro final. `create` traduce
+ *    su violaciÃ³n (23P01) a 409 APPOINTMENT_OVERLAP; el chequeo previo del servicio solo da un error temprano.
  *  - Cambios de estado con `transition`: un `updateMany` condicionado al estado de origen.
  *    Si dos personas aprueban/cancelan a la vez, solo una cambia la fila (count = 1); nunca "leer y luego escribir".
- *  - Expiración y recordatorios también son `updateMany` condicionados: seguros con varias instancias.
+ *  - ExpiraciÃ³n y recordatorios tambiÃ©n son `updateMany` condicionados: seguros con varias instancias.
  *  - Devuelve los mismos tipos que el store en memoria (Decimal -> number, Date -> ISO).
  */
 import { getPrisma } from '../db/prisma.js';
 import { iso, isoOrNull, isOverlapViolation, isUuid, isWriteConflict, num } from '../db/mappers.js';
 import { AppError } from '../utils/errors.js';
-import type { Prisma, Appointment, AppointmentLog } from '../generated/prisma/client.js';
-import type { AppointmentLogRecord, AppointmentRecord, AppointmentStatus } from '../types/index.js';
+import type { Prisma, Appointment, AppointmentItem, AppointmentLog } from '../generated/prisma/client.js';
+import type {
+  AppointmentItemRecord,
+  AppointmentLogRecord,
+  AppointmentRecord,
+  AppointmentStatus,
+} from '../types/index.js';
 
 export const ACTIVE_STATUSES: AppointmentStatus[] = ['PENDING_PAYMENT', 'CONFIRMED'];
 
 /** Intentos del INSERT de una cita ante deadlock (P2034) antes de responder 409. */
 const CREATE_MAX_ATTEMPTS = 4;
 
-function toRecord(a: Appointment): AppointmentRecord {
+/** Toda lectura de citas trae sus servicios (carrito), en el orden en que se reservaron. */
+const WITH_ITEMS = { items: { orderBy: { sortOrder: 'asc' } } } as const;
+
+type AppointmentRow = Appointment & { items?: AppointmentItem[] };
+
+function itemRecord(i: AppointmentItem): AppointmentItemRecord {
+  return {
+    serviceId: i.serviceId,
+    serviceName: i.serviceName,
+    area: i.area,
+    length: i.length,
+    effectIds: i.effectIds,
+    includeRemoval: i.includeRemoval,
+    price: num(i.price),
+    durationMinMin: i.durationMinMin,
+    durationMaxMin: i.durationMaxMin,
+  };
+}
+
+/** Cita anterior al carrito (sin filas en appointment_items): un Ã­tem armado con sus columnas. */
+function legacyItem(a: Appointment): AppointmentItemRecord {
+  return {
+    serviceId: a.serviceId,
+    serviceName: a.serviceName,
+    area: 'HANDS',
+    length: a.length,
+    effectIds: a.effectIds,
+    includeRemoval: a.includeRemoval,
+    price: num(a.priceTotal),
+    durationMinMin: a.durationMinMin ?? a.durationMin,
+    durationMaxMin: a.durationMaxMin ?? a.durationMin,
+  };
+}
+
+function toRecord(a: AppointmentRow): AppointmentRecord {
+  const items = a.items && a.items.length > 0 ? a.items.map(itemRecord) : [legacyItem(a)];
   return {
     id: a.id,
     clientId: a.clientId,
@@ -35,6 +75,10 @@ function toRecord(a: Appointment): AppointmentRecord {
     startAt: iso(a.startAt),
     endAt: iso(a.endAt),
     durationMin: a.durationMin,
+    durationMinMin: a.durationMinMin ?? a.durationMin,
+    durationMaxMin: a.durationMaxMin ?? a.durationMin,
+    paymentDeadline: isoOrNull(a.paymentDeadline),
+    items,
     priceTotal: num(a.priceTotal),
     status: a.status,
     voucherUrl: null, // la firma la pone la capa HTTP (presentAppointments)
@@ -103,12 +147,17 @@ export interface NewAppointment {
   startAt: Date;
   endAt: Date;
   durationMin: number;
+  durationMinMin: number;
+  durationMaxMin: number;
+  paymentDeadline: Date;
   priceTotal: number;
   depositAmount: number;
   id: string;
   accessTokenHash: string;
   voucherPath: string | null;
   voucherUploadedAt: Date | null;
+  /** Servicios de la cita; se insertan en la misma transacciÃ³n que la cita. */
+  items: AppointmentItemRecord[];
 }
 
 export const appointmentRepo = {
@@ -118,7 +167,7 @@ export const appointmentRepo = {
     const from = filter?.from ? parseBound(filter.from, false) : null;
     const to = filter?.to ? parseBound(filter.to, true) : null;
     if (from || to) where.startAt = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
-    const rows = await getPrisma().appointment.findMany({ where, orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }] });
+    const rows = await getPrisma().appointment.findMany({ where, orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }], include: WITH_ITEMS });
     return rows.map(toRecord);
   },
 
@@ -132,28 +181,30 @@ export const appointmentRepo = {
     const rows = await getPrisma().appointment.findMany({
       where: { deletedAt: null, status: { in: ACTIVE_STATUSES }, startAt: { lt: end }, endAt: { gt: start } },
       orderBy: { startAt: 'asc' },
+      include: WITH_ITEMS,
     });
     return rows.map(toRecord);
   },
 
-  /** Citas con clientId de la usuaria, más las antiguas sin clientId (el servicio filtra por correo/teléfono). */
+  /** Citas con clientId de la usuaria, mÃ¡s las antiguas sin clientId (el servicio filtra por correo/telÃ©fono). */
   async listOwnedOrUnassigned(userId: string): Promise<AppointmentRecord[]> {
     const rows = await getPrisma().appointment.findMany({
       where: { deletedAt: null, OR: [{ clientId: userId }, { clientId: null }] },
       orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }],
+      include: WITH_ITEMS,
     });
     return rows.map(toRecord);
   },
 
   async find(id: string): Promise<AppointmentRecord | null> {
     if (!isUuid(id)) return null;
-    const a = await getPrisma().appointment.findFirst({ where: { id, deletedAt: null } });
+    const a = await getPrisma().appointment.findFirst({ where: { id, deletedAt: null }, include: WITH_ITEMS });
     return a ? toRecord(a) : null;
   },
 
   /**
-   * ¿El token de reserva corresponde a esta cita? Se compara el SHA-256 (la BD nunca guarda el token):
-   * con 256 bits aleatorios no hace falta comparación en tiempo constante sobre el hash.
+   * Â¿El token de reserva corresponde a esta cita? Se compara el SHA-256 (la BD nunca guarda el token):
+   * con 256 bits aleatorios no hace falta comparaciÃ³n en tiempo constante sobre el hash.
    */
   async hasAccessToken(id: string, tokenHash: string): Promise<boolean> {
     if (!isUuid(id) || !tokenHash) return false;
@@ -164,27 +215,35 @@ export const appointmentRepo = {
   /**
    * RN-04: si la BD detecta un cruce de turnos (23P01) -> 409 APPOINTMENT_OVERLAP.
    *
-   * Sin más, varios INSERT simultáneos del mismo turno caen en deadlock (40P01 -> P2034): cada uno espera
+   * Sin mÃ¡s, varios INSERT simultÃ¡neos del mismo turno caen en deadlock (40P01 -> P2034): cada uno espera
    * la fila sin confirmar del otro, y Postgres tarda ~1 s (deadlock_timeout) en abortar a uno.
-   * Por eso cada reserva toma antes un bloqueo de transacción (pg_advisory_xact_lock): las reservas
-   * simultáneas se ponen en fila, cada una ve confirmada a la anterior y recibe 23P01 al instante.
+   * Por eso cada reserva toma antes un bloqueo de transacciÃ³n (pg_advisory_xact_lock): las reservas
+   * simultÃ¡neas se ponen en fila, cada una ve confirmada a la anterior y recibe 23P01 al instante.
    * El bloqueo dura lo que el INSERT (milisegundos; el OCR queda fuera) y se libera solo al terminar.
-   * La garantía sigue siendo la restricción EXCLUDE; el reintento ante P2034 queda como respaldo.
+   * La garantÃ­a sigue siendo la restricciÃ³n EXCLUDE; el reintento ante P2034 queda como respaldo.
    */
   async create(input: NewAppointment): Promise<AppointmentRecord> {
     const overlapError = () => new AppError('APPOINTMENT_OVERLAP', 409, 'Appointment overlaps an existing booking');
     for (let attempt = 1; ; attempt++) {
       try {
+        const { items, ...appointment } = input;
         const a = await getPrisma().$transaction(async (tx) => {
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('nailstudio:appointments:create'))::text AS locked`;
-          return tx.appointment.create({ data: { ...input, status: 'PENDING_PAYMENT' } });
+          return tx.appointment.create({
+            data: {
+              ...appointment,
+              status: 'PENDING_PAYMENT',
+              items: { create: items.map((item, sortOrder) => ({ ...item, sortOrder })) },
+            },
+            include: WITH_ITEMS,
+          });
         });
         return toRecord(a);
       } catch (e) {
         if (isOverlapViolation(e)) throw overlapError();
         if (isWriteConflict(e)) {
           if (attempt >= CREATE_MAX_ATTEMPTS) throw overlapError();
-          await new Promise((r) => setTimeout(r, 10 + Math.random() * 40)); // pequeña espera aleatoria
+          await new Promise((r) => setTimeout(r, 10 + Math.random() * 40)); // pequeÃ±a espera aleatoria
           continue;
         }
         throw e;
@@ -193,9 +252,9 @@ export const appointmentRepo = {
   },
 
   /**
-   * Cambio de estado atómico: solo se aplica si la cita sigue en uno de los estados `from`.
-   * Con `logNote`, la nota de bitácora se escribe en la misma transacción.
-   * Devuelve null si la cita no existe o ya cambió de estado (el servicio decide 404 o 409).
+   * Cambio de estado atÃ³mico: solo se aplica si la cita sigue en uno de los estados `from`.
+   * Con `logNote`, la nota de bitÃ¡cora se escribe en la misma transacciÃ³n.
+   * Devuelve null si la cita no existe o ya cambiÃ³ de estado (el servicio decide 404 o 409).
    */
   async transition(
     id: string,
@@ -211,21 +270,29 @@ export const appointmentRepo = {
       });
       if (count === 0) return null;
       if (logNote) await tx.appointmentLog.create({ data: { appointmentId: id, note: logNote } });
-      const a = await tx.appointment.findUniqueOrThrow({ where: { id } });
+      const a = await tx.appointment.findUniqueOrThrow({ where: { id }, include: WITH_ITEMS });
       return toRecord(a);
     });
   },
 
-  /** RN-05: PENDING_PAYMENT sin comprobante creada antes de `cutoff` -> EXPIRED. Devuelve cuántas expiraron. */
-  async expirePending(cutoff: Date): Promise<number> {
+  /**
+   * RN-05: PENDING_PAYMENT sin comprobante cuyo plazo venciÃ³ -> EXPIRED. Devuelve cuÃ¡ntas expiraron.
+   * Plazo: `payment_deadline` guardado al reservar; las citas anteriores (sin plazo) vencen si se crearon antes de `legacyCutoff`.
+   */
+  async expirePending(now: Date, legacyCutoff: Date): Promise<number> {
     const { count } = await getPrisma().appointment.updateMany({
-      where: { deletedAt: null, status: 'PENDING_PAYMENT', voucherUploadedAt: null, createdAt: { lt: cutoff } },
+      where: {
+        deletedAt: null,
+        status: 'PENDING_PAYMENT',
+        voucherUploadedAt: null,
+        OR: [{ paymentDeadline: { lt: now } }, { paymentDeadline: null, createdAt: { lt: legacyCutoff } }],
+      },
       data: { status: 'EXPIRED' },
     });
     return count;
   },
 
-  /** Citas CONFIRMED que empiezan dentro de [from, to] y aún no tienen el recordatorio indicado. */
+  /** Citas CONFIRMED que empiezan dentro de [from, to] y aÃºn no tienen el recordatorio indicado. */
   async listReminderCandidates(kind: 'email' | 'whatsapp1h', from: Date, to: Date): Promise<AppointmentRecord[]> {
     const rows = await getPrisma().appointment.findMany({
       where: {
@@ -235,12 +302,13 @@ export const appointmentRepo = {
         ...(kind === 'email' ? { remindedAt: null } : { reminder1hSentAt: null }),
       },
       orderBy: { startAt: 'asc' },
+      include: WITH_ITEMS,
     });
     return rows.map(toRecord);
   },
 
   /**
-   * Reclama el envío de un recordatorio (idempotencia entre ejecuciones e instancias):
+   * Reclama el envÃ­o de un recordatorio (idempotencia entre ejecuciones e instancias):
    * solo una llamada obtiene `true` por cita; el resto ve la marca ya puesta.
    */
   async claimReminder(kind: 'email' | 'whatsapp1h', id: string, at: Date): Promise<boolean> {

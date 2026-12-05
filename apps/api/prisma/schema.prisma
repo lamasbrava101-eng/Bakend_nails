@@ -106,6 +106,12 @@ enum NailLengthCode {
   XL
 }
 
+/// Zona del servicio (carrito): el largo de uña solo aplica a HANDS.
+enum ServiceArea {
+  HANDS
+  FEET
+}
+
 /// DELETE de la API = borrado lógico (deleted_at): las citas conservan service_id (RN-14).
 /// Efectos: también borrado lógico (el historial muestra sus nombres). Largos: borrado físico
 /// (las citas guardan el código, no una FK) y así el UNIQUE(code) permite volver a crearlos.
@@ -117,7 +123,13 @@ model CatalogService {
   /// Imagen del catálogo: hoy URL o base64 (decisión e: se mueve a Storage más adelante).
   imageUrl           String?         @map("image_url")
   basePrice          Decimal         @map("base_price") @db.Decimal(10, 2)
+  /// Compatibilidad: igual a durationMaxMin (clientes viejos lo leen como "duración").
   baseDurationMin    Int             @map("base_duration_min")
+  area               ServiceArea     @default(HANDS)
+  /// Rango de duración (carrito). Solo los servicios suman tiempo: efectos, largo y retiro solo suman precio.
+  /// CHECK en la migración: 0 < duration_min_min <= duration_max_min.
+  durationMinMin     Int             @map("duration_min_min")
+  durationMaxMin     Int             @map("duration_max_min")
   removalPrice       Decimal         @default(0) @map("removal_price") @db.Decimal(10, 2)
   removalDurationMin Int             @default(0) @map("removal_duration_min")
   /// Orden de presentación en el catálogo (orden de alta, como antes en memoria).
@@ -127,7 +139,8 @@ model CatalogService {
   updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt          DateTime?       @map("deleted_at") @db.Timestamptz(3)
 
-  appointments Appointment[]
+  appointments     Appointment[]
+  appointmentItems AppointmentItem[]
 
   @@map("catalog_services")
 }
@@ -201,7 +214,14 @@ model Appointment {
   // que Prisma no puede expresar: impide dos citas activas (PENDING_PAYMENT/CONFIRMED) con rangos que se crucen.
   startAt       DateTime          @map("start_at") @db.Timestamptz(3)
   endAt         DateTime          @map("end_at") @db.Timestamptz(3)
+  /// = durationMaxMin en citas nuevas (compatibilidad).
   durationMin   Int               @map("duration_min")
+  /// Carrito: suma de mínimos y máximos de los servicios. NULL en citas anteriores al carrito.
+  durationMinMin Int?             @map("duration_min_min")
+  durationMaxMin Int?             @map("duration_max_min")
+  /// Límite para subir el comprobante (studio_config.payment_window_min al reservar).
+  /// NULL en citas anteriores: expiran a los 15 min de created_at.
+  paymentDeadline DateTime?       @map("payment_deadline") @db.Timestamptz(3)
   priceTotal    Decimal           @map("price_total") @db.Decimal(10, 2)
   /// Depósito de garantía vigente al reservar (studio_config.deposit_amount). Base del resumen de ingresos (P6).
   depositAmount Decimal           @default(5) @map("deposit_amount") @db.Decimal(10, 2)
@@ -233,13 +253,39 @@ model Appointment {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  logs AppointmentLog[]
+  logs  AppointmentLog[]
+  items AppointmentItem[]
 
   @@index([status, startAt])
+  @@index([status, paymentDeadline])
   @@index([startAt])
   @@index([clientId])
   @@index([clientEmail])
   @@map("appointments")
+}
+
+/// Servicios de una cita (carrito, 1 a 3). Precio y duración se copian al reservar (RN-02/03).
+/// Las citas anteriores al carrito no tienen filas aquí: la API arma un ítem con sus columnas.
+model AppointmentItem {
+  id             String          @id @default(uuid()) @db.Uuid
+  appointmentId  String          @map("appointment_id") @db.Uuid
+  appointment    Appointment     @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  serviceId      String          @map("service_id") @db.Uuid
+  service        CatalogService  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  serviceName    String          @map("service_name")
+  area           ServiceArea
+  length         NailLengthCode?
+  effectIds      String[]        @default([]) @map("effect_ids")
+  includeRemoval Boolean         @default(false) @map("include_removal")
+  price          Decimal         @db.Decimal(10, 2)
+  durationMinMin Int             @map("duration_min_min")
+  durationMaxMin Int             @map("duration_max_min")
+  sortOrder      Int             @default(0) @map("sort_order")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([appointmentId, serviceId])
+  @@index([appointmentId, sortOrder])
+  @@map("appointment_items")
 }
 
 model AppointmentLog {
@@ -299,6 +345,12 @@ model StudioConfig {
   workingDays  Json @default("[1, 2, 3, 4, 5, 6]") @map("working_days") /// 0=Domingo..6=Sábado
   blockedDates Json @default("[]") @map("blocked_dates") /// YYYY-MM-DD[]
   blockedSlots Json @default("[]") @map("blocked_slots") /// { date, startTime }[]
+
+  // Agenda por horario de atención (carrito). shifts se conserva para la web y las citas viejas.
+  openingHours     Json @default("[]") @map("opening_hours") /// { day: 0..6, open: "HH:mm", close: "HH:mm" }[]
+  slotIntervalMin  Int  @default(30) @map("slot_interval_min") /// 15 | 30 | 60
+  bufferMin        Int  @default(15) @map("buffer_min") /// limpieza entre clientas
+  paymentWindowMin Int  @default(15) @map("payment_window_min") /// 10 | 15 | 30
 
   // Textos personalizables
   brandName           String @default("") @map("brand_name")

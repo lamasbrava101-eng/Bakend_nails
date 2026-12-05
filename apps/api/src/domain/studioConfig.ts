@@ -5,7 +5,13 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- código heredado, se tipa en una tarea aparte */
 import { normalizePhoneE164 } from '../utils/phone.js';
-import type { StudioConfigRecord, BankAccountRecord, StudioShiftRecord, BlockedSlotRecord } from '../types/index.js';
+import type {
+  StudioConfigRecord,
+  BankAccountRecord,
+  StudioShiftRecord,
+  BlockedSlotRecord,
+  OpeningHoursRecord,
+} from '../types/index.js';
 
 const DEFAULT_SHIFTS: StudioShiftRecord[] = [
   { start: '08:00', end: '11:00', label: '08:00 - 11:00', active: true },
@@ -71,6 +77,67 @@ function normalizeBlockedSlots(raw: any): BlockedSlotRecord[] {
     out.push(s);
   }
   return out.sort((a, b) => (a.date === b.date ? a.startTime.localeCompare(b.startTime) : a.date.localeCompare(b.date)));
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const SLOT_INTERVAL_OPTIONS = [15, 30, 60] as const;
+export const PAYMENT_WINDOW_OPTIONS = [10, 15, 30] as const;
+export const DEFAULT_SLOT_INTERVAL_MIN = 30;
+export const DEFAULT_BUFFER_MIN = 15;
+export const DEFAULT_PAYMENT_WINDOW_MIN = 15;
+const DEFAULT_OPEN = '08:00';
+const DEFAULT_CLOSE = '20:00';
+
+export function hhmmToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/** Entradas válidas (HH:mm, apertura < cierre), un día una sola vez, ordenadas por día. */
+function normalizeOpeningHours(raw: any): OpeningHoursRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const byDay = new Map<number, OpeningHoursRecord>();
+  for (const e of raw) {
+    if (!e || typeof e !== 'object') continue;
+    const day = Number(e.day);
+    const open = String(e.open ?? '').trim();
+    const close = String(e.close ?? '').trim();
+    if (!Number.isInteger(day) || day < 0 || day > 6) continue;
+    if (!HHMM.test(open) || !HHMM.test(close) || hhmmToMinutes(open) >= hhmmToMinutes(close)) continue;
+    byDay.set(day, { day, open, close });
+  }
+  return [...byDay.values()].sort((a, b) => a.day - b.day);
+}
+
+/** Horario de un día a partir de los turnos activos (inicio del primero, fin del último), igual que la migración. */
+function hoursFromShifts(shifts: StudioShiftRecord[]): { open: string; close: string } {
+  const active = shifts.filter((s) => s.active !== false);
+  if (active.length === 0) return { open: DEFAULT_OPEN, close: DEFAULT_CLOSE };
+  const open = active.map((s) => s.start).sort()[0];
+  const close = active.map((s) => s.end).sort().reverse()[0];
+  return hhmmToMinutes(open) < hhmmToMinutes(close) ? { open, close } : { open: DEFAULT_OPEN, close: DEFAULT_CLOSE };
+}
+
+/**
+ * Compatibilidad con la app/web viejas, que editan `workingDays` sin conocer `openingHours`:
+ * si el cambio trae días pero no horario, se arma el horario con esos días, conservando las horas
+ * de los días que ya existían (los días nuevos toman el horario del primer día abierto o de los turnos).
+ */
+export function reconcileOpeningHours(
+  current: StudioConfigRecord,
+  patch: Partial<StudioConfigRecord>,
+): Partial<StudioConfigRecord> {
+  if (patch.openingHours !== undefined || patch.workingDays === undefined) return patch;
+  const days = normalizeWorkingDays(patch.workingDays);
+  const existing = new Map(current.openingHours.map((h) => [h.day, h]));
+  const template = current.openingHours[0] ?? { ...hoursFromShifts(current.shifts), day: -1 };
+  const openingHours = days.map((day) => existing.get(day) ?? { day, open: template.open, close: template.close });
+  return { ...patch, openingHours };
+}
+
+function pick<T extends number>(value: unknown, options: readonly T[], fallback: T): T {
+  const n = Number(value);
+  return (options as readonly number[]).includes(n) ? (n as T) : fallback;
 }
 
 export function normalizeStudioConfig(raw: Partial<StudioConfigRecord> | null | undefined): StudioConfigRecord {
@@ -139,9 +206,22 @@ export function normalizeStudioConfig(raw: Partial<StudioConfigRecord> | null | 
   const arrivalReference = String(base.arrivalReference ?? '');
   const mapsUrl = String(base.mapsUrl ?? '');
 
-  const workingDays = normalizeWorkingDays(base.workingDays);
+  let workingDays = normalizeWorkingDays(base.workingDays);
   const blockedDates = normalizeBlockedDates(base.blockedDates);
   const blockedSlots = normalizeBlockedSlots(base.blockedSlots);
+
+  // Horario de atención: fuente de verdad de la agenda nueva. Sin datos, se arma con los días y turnos.
+  let openingHours = normalizeOpeningHours(base.openingHours);
+  if (openingHours.length === 0) {
+    const { open, close } = hoursFromShifts(shifts);
+    openingHours = workingDays.map((day) => ({ day, open, close }));
+  } else {
+    workingDays = openingHours.map((h) => h.day); // la web y los bloqueos viejos leen workingDays
+  }
+  const slotIntervalMin = pick(base.slotIntervalMin, SLOT_INTERVAL_OPTIONS, DEFAULT_SLOT_INTERVAL_MIN);
+  const bufferRaw = Number(base.bufferMin);
+  const bufferMin = Number.isInteger(bufferRaw) && bufferRaw >= 0 && bufferRaw <= 120 ? bufferRaw : DEFAULT_BUFFER_MIN;
+  const paymentWindowMin = pick(base.paymentWindowMin, PAYMENT_WINDOW_OPTIONS, DEFAULT_PAYMENT_WINDOW_MIN);
 
   return {
     depositAmount,
@@ -158,6 +238,10 @@ export function normalizeStudioConfig(raw: Partial<StudioConfigRecord> | null | 
     workingDays,
     blockedDates,
     blockedSlots,
+    openingHours,
+    slotIntervalMin,
+    bufferMin,
+    paymentWindowMin,
     brandName,
     homeWelcomeTitle,
     homeWelcomeSubtitle,

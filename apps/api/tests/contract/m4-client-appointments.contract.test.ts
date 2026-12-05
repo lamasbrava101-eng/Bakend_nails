@@ -71,11 +71,12 @@ describe('Contrato M4: citas de la clienta y recordatorios', () => {
     expect(mine.body.data.map((a: { id: string }) => a.id)).toEqual([res.body.data.id]);
   });
 
-  it('ubicación en "mis citas" solo con la cita confirmada', async () => {
+  it('ubicación en "mis citas": oculta sin comprobante, visible al confirmar', async () => {
     const ana = await registerClient('ubic@test.com');
     const admin = await loginAdmin();
     await request(app).put(`${API}/studio-config`).set(bearer(admin.token)).send({ exactAddress: 'Dirección secreta' });
-    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id }, ana);
+    // Sin comprobante (regla del carrito: con comprobante aceptado ya se revelaría)
+    const { res } = await book(futureWorkingDate(), { clientId: ana.user.id, voucherData: undefined }, ana);
 
     let mine = await request(app).get(`${API}/my-appointments`).set(bearer(ana.token));
     expect(mine.body.data[0]).not.toHaveProperty('salonLocation');

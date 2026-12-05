@@ -1,10 +1,10 @@
 import { AppError } from '../utils/errors.js';
 import { ACTIVE_STATUSES, appointmentRepo, type AppointmentPatch } from '../repositories/appointment.repo.js';
-import { catalogRepo } from '../repositories/catalog.repo.js';
 import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
 import { usersRepo } from '../repositories/users.repo.js';
 import { catalogService } from './catalog.service.js';
-import { localTimeToUtc, toStudyDate } from '../utils/time.js';
+import { computeStarts, minutesToHhmm, openingForDate, weekdayOfDate, type StartOption } from '../domain/schedule.js';
+import { localDayStartUtc, localTimeToUtc, toStudyDate } from '../utils/time.js';
 import { normalizePhoneE164 } from '../utils/phone.js';
 import { validateVoucherImage } from '../utils/voucherOcr.js';
 import { parseVoucherImage, type VoucherImage } from '../utils/voucherImage.js';
@@ -12,6 +12,7 @@ import { hashAppointmentToken, newAppointmentToken } from '../utils/appointmentT
 import { getVoucherStorage } from '../storage/voucherStorage.js';
 import { randomUUID } from 'node:crypto';
 import type {
+  AppointmentItemRecord,
   AppointmentLogRecord,
   AppointmentRecord,
   AppointmentStatus,
@@ -106,9 +107,13 @@ async function resolveClientId(
   return owner.id;
 }
 
-/** RN-05: PENDING_PAYMENT sin comprobante por más de 15 min -> EXPIRED (un solo UPDATE condicionado). */
+/**
+ * RN-05: PENDING_PAYMENT sin comprobante con el plazo vencido -> EXPIRED (un solo UPDATE condicionado).
+ * Plazo = `paymentDeadline` de cada cita (paymentWindowMin al reservar); las citas anteriores, 15 min.
+ */
 export async function expirePendingAppointments(): Promise<number> {
-  return appointmentRepo.expirePending(new Date(Date.now() - PENDING_PAYMENT_TTL_MS));
+  const now = Date.now();
+  return appointmentRepo.expirePending(new Date(now), new Date(now - PENDING_PAYMENT_TTL_MS));
 }
 
 /**
@@ -168,13 +173,18 @@ export interface AvailabilityBlock {
 export interface AvailabilityResponse {
   dayBlocked: boolean;
   message?: string;
+  /** Turnos fijos (formato anterior, lo usa la web). */
   blocks: AvailabilityBlock[];
+  /** Carrito (solo si se pide `durationMaxMin`): horas de inicio libres para esa duración. */
+  starts?: StartOption[];
+  opening?: { open: string; close: string } | null;
+  slotIntervalMin?: number;
+  bufferMin?: number;
+  durationMinMin?: number;
+  durationMaxMin?: number;
 }
 
-function weekdayOfDate(dateStr: string): number {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0..6
-}
+const SLOT_TAKEN_MESSAGE = 'Ese horario acaba de ocuparse, elige otro.';
 
 function isDateBlocked(cfg: StudioConfigRecord, date: string): boolean {
   const workingDays = Array.isArray(cfg.workingDays) && cfg.workingDays.length > 0 ? cfg.workingDays : [1, 2, 3, 4, 5, 6];
@@ -190,8 +200,54 @@ function isSlotBlocked(cfg: StudioConfigRecord, date: string, startTime: string)
   return blockedSlots.some((s) => s.date === date && s.startTime === startTime);
 }
 
+/** Rango [00:00, 24:00 + limpieza) del día local, para traer en una consulta las citas que pueden chocar. */
+function dayRangeUtc(date: string, bufferMin: number): { from: Date; to: Date } {
+  const from = localDayStartUtc(date);
+  return { from, to: new Date(from.getTime() + (24 * 60 + bufferMin) * 60_000) };
+}
+
+/** Columnas "de un servicio" de la cita, derivadas del carrito (la agenda, la web y los reportes las siguen leyendo). */
+function legacyColumns(items: AppointmentItemRecord[]) {
+  return {
+    serviceId: items[0].serviceId,
+    serviceName: items.map((i) => i.serviceName).join(' + '),
+    // La columna es obligatoria: largo del primer servicio de manos; si solo hay pies, 'S' (no se muestra: manda items[])
+    length: (items.find((i) => i.area === 'HANDS' && i.length)?.length ?? 'S') as AppointmentRecord['length'],
+    effectIds: [...new Set(items.flatMap((i) => i.effectIds))],
+    includeRemoval: items.some((i) => i.includeRemoval),
+  };
+}
+
 export const appointmentService = {
-  async availability(date: string, _durationMin?: number): Promise<AvailabilityResponse> {
+  async availability(
+    date: string,
+    durations?: { durationMinMin?: number; durationMaxMin?: number },
+  ): Promise<AvailabilityResponse> {
+    const legacy = await this.legacyAvailability(date);
+    const max = durations?.durationMaxMin;
+    if (!max) return legacy;
+
+    const min = Math.min(durations?.durationMinMin ?? max, max);
+    const cfg = await studioConfigRepo.get();
+    const opening = openingForDate(cfg, date);
+    const { from, to } = dayRangeUtc(date, cfg.bufferMin);
+    const busy = opening ? await appointmentRepo.listActiveOverlapping(from, to) : [];
+    const starts = computeStarts({ cfg, date, durationMinMin: min, durationMaxMin: max, busy, now: new Date() });
+    return {
+      ...legacy,
+      dayBlocked: !opening,
+      ...(opening ? {} : { message: 'No hay atención disponible en esta fecha' }),
+      starts,
+      opening: opening ? { open: minutesToHhmm(opening.open), close: minutesToHhmm(opening.close) } : null,
+      slotIntervalMin: cfg.slotIntervalMin,
+      bufferMin: cfg.bufferMin,
+      durationMinMin: min,
+      durationMaxMin: max,
+    };
+  },
+
+  /** Turnos fijos de 3 h (formato M2, sin cambios: lo usa la web). */
+  async legacyAvailability(date: string): Promise<AvailabilityResponse> {
     await expirePendingAppointments();
     const cfg = await studioConfigRepo.get();
     const shifts = getActiveShifts(cfg);
@@ -264,45 +320,66 @@ export const appointmentService = {
     await expirePendingAppointments();
 
     const cfg = await studioConfigRepo.get();
-    const service = await catalogRepo.findService(input.serviceId);
-    if (!service || !service.active) {
-      throw new AppError('NOT_FOUND', 404, 'Service not found');
-    }
+    const isCart = 'items' in input;
 
-    const quote = await catalogService.quote({
-      serviceId: input.serviceId,
-      length: input.length,
-      effectIds: input.effectIds ?? [],
-      includeRemoval: input.includeRemoval ?? false,
-    });
+    // Precio y duración se calculan SIEMPRE en el servidor (RN-02/03); el formato viejo es un carrito de 1
+    const quote = await catalogService.quoteCart(
+      isCart
+        ? input.items
+        : [{ serviceId: input.serviceId, length: input.length, effectIds: input.effectIds ?? [], includeRemoval: input.includeRemoval ?? false }],
+    );
+    const items: AppointmentItemRecord[] = quote.items.map(({ breakdown: _breakdown, ...item }) => item);
 
     const start = new Date(input.startAt);
     if (isNaN(start.getTime())) {
       throw new AppError('VALIDATION_ERROR', 422, 'Invalid startAt');
     }
-
-    // Turnos fijos: la cita debe coincidir con un bloque configurado para ese día y reservar el bloque completo
     const dateStr = toStudyDate(start);
-    const shifts = getActiveShifts(cfg);
-    if (isDateBlocked(cfg, dateStr)) {
-      throw new AppError('VALIDATION_ERROR', 422, 'No hay atención disponible en esta fecha. Por favor selecciona otra fecha.');
+
+    let end: Date;
+    if (isCart) {
+      // Carrito: la hora debe ser una de las que ofrece la agenda (sin mirar otras citas: eso se decide abajo, con 409)
+      if (!openingForDate(cfg, dateStr)) {
+        throw new AppError('VALIDATION_ERROR', 422, 'No hay atención disponible en esta fecha. Por favor selecciona otra fecha.');
+      }
+      const option = computeStarts({
+        cfg,
+        date: dateStr,
+        durationMinMin: quote.durationMinMin,
+        durationMaxMin: quote.durationMaxMin,
+        busy: [],
+        now: new Date(),
+      }).find((o) => o.startAt === start.toISOString());
+      if (!option) {
+        throw new AppError('VALIDATION_ERROR', 422, 'La hora elegida no está disponible para esta duración. Por favor elige otra hora.');
+      }
+      end = new Date(option.reservedUntil); // inicio + duración máxima + limpieza
+    } else {
+      // Formato anterior: turnos fijos, la cita reserva el turno completo (sin cambios, lo usa la web)
+      const shifts = getActiveShifts(cfg);
+      if (isDateBlocked(cfg, dateStr)) {
+        throw new AppError('VALIDATION_ERROR', 422, 'No hay atención disponible en esta fecha. Por favor selecciona otra fecha.');
+      }
+      const matchedShift = shifts
+        .map((shift) => ({ shift, win: shiftWindow(dateStr, shift) }))
+        .find(({ win }) => win && win.start.getTime() === start.getTime());
+      if (!matchedShift || !matchedShift.win) {
+        throw new AppError('VALIDATION_ERROR', 422, 'El horario seleccionado no corresponde a un turno disponible.');
+      }
+      if (isSlotBlocked(cfg, dateStr, matchedShift.shift.start)) {
+        throw new AppError('VALIDATION_ERROR', 422, 'El turno seleccionado no está disponible. Por favor elige otro horario.');
+      }
+      end = matchedShift.win.end;
     }
 
-    const matchedShift = shifts
-      .map((shift) => ({ shift, win: shiftWindow(dateStr, shift) }))
-      .find(({ win }) => win && win.start.getTime() === start.getTime());
-    if (!matchedShift || !matchedShift.win) {
-      throw new AppError('VALIDATION_ERROR', 422, 'El horario seleccionado no corresponde a un turno disponible.');
-    }
-    if (isSlotBlocked(cfg, dateStr, matchedShift.shift.start)) {
-      throw new AppError('VALIDATION_ERROR', 422, 'El turno seleccionado no está disponible. Por favor elige otro horario.');
-    }
-    const end = matchedShift.win.end;
+    const overlapError = () =>
+      new AppError('APPOINTMENT_OVERLAP', 409, isCart ? SLOT_TAKEN_MESSAGE : 'Appointment overlaps an existing booking');
 
-    // Chequeo temprano: evita correr el OCR si el turno ya está ocupado. NO es la garantía de RN-04:
-    // entre este chequeo y el INSERT otra reserva puede ganar; ahí decide la restricción EXCLUDE de la BD.
+    // Chequeo temprano: evita correr el OCR si el horario ya está ocupado. NO es la garantía de RN-04:
+    // entre este chequeo y el INSERT otra reserva puede ganar; ahí decide la restricción EXCLUDE de la BD
+    // (dentro de la transacción con pg_advisory_xact_lock del repositorio).
     if ((await appointmentRepo.listActiveOverlapping(start, end)).length > 0) {
-      throw new AppError('APPOINTMENT_OVERLAP', 409, 'Appointment overlaps an existing booking');
+      throw overlapError();
     }
 
     const clientId = await resolveClientId(input.clientId, actor);
@@ -332,14 +409,14 @@ export const appointmentService = {
         clientName: input.clientName,
         clientPhone: normalizePhoneE164(input.clientPhone) || input.clientPhone,
         clientEmail: String(input.clientEmail || '').trim().toLowerCase(),
-        serviceId: input.serviceId,
-        serviceName: service.name,
-        length: input.length,
-        effectIds: input.effectIds ?? [],
-        includeRemoval: input.includeRemoval ?? false,
+        ...legacyColumns(items),
+        items,
         startAt: start,
         endAt: end,
-        durationMin: quote.durationMin,
+        durationMin: quote.durationMaxMin,
+        durationMinMin: quote.durationMinMin,
+        durationMaxMin: quote.durationMaxMin,
+        paymentDeadline: new Date(Date.now() + cfg.paymentWindowMin * 60_000),
         priceTotal: quote.priceTotal,
         depositAmount: cfg.depositAmount, // copiado al reservar: base del resumen de ingresos (P6)
         voucherPath: objectPath,
@@ -349,6 +426,8 @@ export const appointmentService = {
       return { appointment, accessToken: token };
     } catch (e) {
       if (objectPath) await discardUploaded(objectPath);
+      // Otra clienta ganó el horario entre el chequeo y el INSERT (EXCLUDE): mensaje según el formato
+      if (e instanceof AppError && e.code === 'APPOINTMENT_OVERLAP') throw overlapError();
       throw e;
     }
   },

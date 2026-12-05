@@ -62,7 +62,10 @@ describe('Contrato M1: catálogo y cotizador', () => {
       .send({ serviceId: fixture.serviceId, length: 'M', effectIds: fixture.effectIds, includeRemoval: false });
     expect(res.status).toBe(200);
     expect(res.body.data.priceTotal).toBe(service.basePrice + lengthM.priceModifier + effect.price);
-    expect(res.body.data.durationMin).toBe(service.baseDurationMin + lengthM.durationModifier + effect.durationMin);
+    // Regla del carrito (aprobada): solo el servicio suma tiempo; largo y efectos solo suman precio
+    expect(res.body.data.durationMin).toBe(service.durationMaxMin);
+    expect(res.body.data.durationMinMin).toBe(service.durationMinMin);
+    expect(res.body.data.durationMaxMin).toBe(service.durationMaxMin);
     expect(res.body.data.breakdown).toEqual({
       base: service.basePrice,
       length: lengthM.priceModifier,
@@ -71,7 +74,7 @@ describe('Contrato M1: catálogo y cotizador', () => {
     });
   });
 
-  it('cotiza con retiro previo: suma precio y duración de retiro', async () => {
+  it('cotiza con retiro previo: suma precio pero no duración', async () => {
     const fixture = await catalogFixture();
     const body = { serviceId: fixture.serviceId, length: 'S', effectIds: [] };
     const without = await request(app).post(`${API}/quote`).send({ ...body, includeRemoval: false });
@@ -79,7 +82,8 @@ describe('Contrato M1: catálogo y cotizador', () => {
     expect(withRemoval.status).toBe(200);
     expect(withRemoval.body.data.breakdown.removal).toBeGreaterThan(0);
     expect(withRemoval.body.data.priceTotal).toBe(without.body.data.priceTotal + withRemoval.body.data.breakdown.removal);
-    expect(withRemoval.body.data.durationMin).toBeGreaterThan(without.body.data.durationMin);
+    // Regla del carrito (aprobada): el retiro solo suma precio
+    expect(withRemoval.body.data.durationMin).toBe(without.body.data.durationMin);
   });
 
   it('/catalog/quote responde igual que /quote', async () => {

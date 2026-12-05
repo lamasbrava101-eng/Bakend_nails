@@ -1,6 +1,6 @@
 import { getPrisma } from '../db/prisma.js';
 import { isUniqueViolation, num } from '../db/mappers.js';
-import { normalizeStudioConfig } from '../domain/studioConfig.js';
+import { normalizeStudioConfig, reconcileOpeningHours } from '../domain/studioConfig.js';
 import type { Prisma, StudioConfig } from '../generated/prisma/client.js';
 import type { StudioConfigRecord } from '../types/index.js';
 
@@ -30,6 +30,10 @@ function toData(cfg: StudioConfigRecord): Prisma.StudioConfigUncheckedCreateInpu
     workingDays: cfg.workingDays,
     blockedDates: cfg.blockedDates,
     blockedSlots: JSON.parse(JSON.stringify(cfg.blockedSlots)),
+    openingHours: JSON.parse(JSON.stringify(cfg.openingHours)),
+    slotIntervalMin: cfg.slotIntervalMin,
+    bufferMin: cfg.bufferMin,
+    paymentWindowMin: cfg.paymentWindowMin,
     brandName: cfg.brandName,
     homeWelcomeTitle: cfg.homeWelcomeTitle,
     homeWelcomeSubtitle: cfg.homeWelcomeSubtitle,
@@ -66,7 +70,8 @@ export const studioConfigRepo = {
       await tx.$queryRaw`SELECT id FROM studio_config WHERE id = ${SINGLETON_ID} FOR UPDATE`;
       const row = await tx.studioConfig.findUnique({ where: { id: SINGLETON_ID } });
       const current = row ? toRecord(row) : normalizeStudioConfig({});
-      const next = normalizeStudioConfig({ ...current, ...patch });
+      // Un cambio solo de días (app/web viejas) también actualiza el horario de atención
+      const next = normalizeStudioConfig({ ...current, ...reconcileOpeningHours(current, patch) });
       const data = toData(next);
       const saved = await tx.studioConfig.upsert({ where: { id: SINGLETON_ID }, create: data, update: data });
       return toRecord(saved);

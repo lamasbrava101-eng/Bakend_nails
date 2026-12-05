@@ -71,7 +71,10 @@ export const catalogController = {
 
   async quote(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = await catalogService.quote(req.body);
+      // Carrito ({ items }) o formato de un solo servicio (M1)
+      const result = Array.isArray(req.body?.items)
+        ? await catalogService.quoteCart(req.body.items)
+        : await catalogService.quote(req.body);
       res.status(200).json({ data: result });
     } catch (e) {
       next(e);
