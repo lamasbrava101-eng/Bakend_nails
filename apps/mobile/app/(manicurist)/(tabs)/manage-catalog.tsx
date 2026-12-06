@@ -19,6 +19,7 @@ import { getStudioConfig, updateStudioConfig } from '@/features/booking/api';
 import type { BankAccountRecord, BlockedSlotRecord, StudioConfigRecord, StudioShiftRecord } from '@/features/booking/types';
 import { useAuth } from '@/auth/AuthContext';
 import { CatalogExtrasEditor } from '@/features/catalog/CatalogExtrasEditor';
+import { DurationInput } from '@/features/manage/DurationInput';
 import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
 import { env } from '@/config/env';
@@ -31,7 +32,7 @@ const isPositiveInt = (v: string) => Number.isInteger(parseNumber(v)) && parseNu
 
 /** Duración mínima y máxima de un servicio: enteros > 0 y mínimo ≤ máximo. Devuelve el error o null. */
 function durationRangeError(minText: string, maxText: string): string | null {
-  if (!isPositiveInt(minText) || !isPositiveInt(maxText)) return 'Las duraciones deben ser minutos enteros mayores que 0.';
+  if (!isPositiveInt(minText) || !isPositiveInt(maxText)) return 'Las duraciones deben ser mayores que 0 (revisa horas y minutos).';
   if (parseNumber(minText) > parseNumber(maxText)) return 'La duración mínima no puede ser mayor que la máxima.';
   return null;
 }
@@ -72,8 +73,8 @@ const serviceSchema = z.object({
   description: z.string().optional(),
   basePrice: z.string().min(1, 'Ingresa el precio').refine((v) => parseNumber(v) >= 0, 'Precio inválido'),
   area: z.enum(['HANDS', 'FEET']),
-  durationMinMin: z.string().min(1, 'Ingresa la duración mínima').refine(isPositiveInt, 'Minutos enteros mayores que 0'),
-  durationMaxMin: z.string().min(1, 'Ingresa la duración máxima').refine(isPositiveInt, 'Minutos enteros mayores que 0'),
+  durationMinMin: z.string().min(1, 'Ingresa la duración mínima').refine(isPositiveInt, 'Debe ser mayor que 0'),
+  durationMaxMin: z.string().min(1, 'Ingresa la duración máxima').refine(isPositiveInt, 'Debe ser mayor que 0'),
   removalPrice: z.string().optional().refine((v) => !v || parseNumber(v) >= 0, 'Precio de retiro inválido'),
   removalDurationMin: z.string().optional().refine((v) => !v || (Number.isInteger(parseNumber(v)) && parseNumber(v) >= 0), 'Duración de retiro inválida'),
 }).refine((v) => !isPositiveInt(v.durationMinMin) || !isPositiveInt(v.durationMaxMin) || parseNumber(v.durationMinMin) <= parseNumber(v.durationMaxMin), {
@@ -244,14 +245,8 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
             <Text style={styles.label}>Zona</Text>
             <SelectChips<ServiceArea> value={area} options={AREAS} onChange={setArea} getLabel={(a) => AREA_LABELS[a]} />
           </View>
-          <View style={styles.rowBtns}>
-            <View style={{ flex: 1 }}>
-              <Input label="Duración mínima (min)" value={durMin} onChangeText={setDurMin} keyboardType="number-pad" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Input label="Duración máxima (min)" value={durMax} onChangeText={setDurMax} keyboardType="number-pad" />
-            </View>
-          </View>
+          <DurationInput label="Duración mínima" value={durMin} onChange={setDurMin} />
+          <DurationInput label="Duración máxima" value={durMax} onChange={setDurMax} />
           <Text style={styles.helperText}>La clienta ve el rango; la agenda reserva la máxima más el tiempo de limpieza.</Text>
           <View style={{ gap: 8 }}>
             <Text style={styles.label}>Foto de referencia</Text>
@@ -773,26 +768,20 @@ export default function ManageCatalogScreen() {
               <Input label="Precio base ($) *" keyboardType="decimal-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.basePrice?.message} />
             )}
           />
-          <View style={styles.rowBtns}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={serviceForm.control}
-                name="durationMinMin"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <Input label="Duración mínima (min) *" keyboardType="number-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.durationMinMin?.message} />
-                )}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={serviceForm.control}
-                name="durationMaxMin"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <Input label="Duración máxima (min) *" keyboardType="number-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.durationMaxMin?.message} />
-                )}
-              />
-            </View>
-          </View>
+          <Controller
+            control={serviceForm.control}
+            name="durationMinMin"
+            render={({ field: { onChange, value } }) => (
+              <DurationInput label="Duración mínima *" value={value} onChange={onChange} error={serviceForm.formState.errors.durationMinMin?.message} />
+            )}
+          />
+          <Controller
+            control={serviceForm.control}
+            name="durationMaxMin"
+            render={({ field: { onChange, value } }) => (
+              <DurationInput label="Duración máxima *" value={value} onChange={onChange} error={serviceForm.formState.errors.durationMaxMin?.message} />
+            )}
+          />
           <Controller
             control={serviceForm.control}
             name="removalPrice"
