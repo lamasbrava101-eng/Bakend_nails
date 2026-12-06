@@ -6,11 +6,9 @@ import { Button } from '@/components/ui/Button';
 import type { AppointmentRecord } from '@/features/booking/types';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 import { saveDesignNote, uploadDesignPhoto } from './api';
+import type { DesignTask } from './tasks';
 
-/** Una foto o una nota pendiente de enviar para un servicio de la cita recién creada. */
-export type DesignTask =
-  | { key: string; kind: 'photo'; itemId: string; uri: string }
-  | { key: string; kind: 'note'; itemId: string; note: string; preference: 'AS_PHOTO' | 'WITH_CHANGES' | null };
+export { designTasksFor, type DesignTask } from './tasks';
 
 type TaskState = 'pending' | 'running' | 'done' | 'failed';
 
@@ -23,9 +21,9 @@ export interface DesignUploadProgress {
   /** Fotos (las notas no cuentan para "Subiendo diseños 2/3"). */
   photosTotal: number;
   photosDone: number;
-  failed: number;
   running: boolean;
-  lastError?: string;
+  /** Qué falló, con su servicio: "Foto 2 de Soft Gel Largo" + motivo. */
+  failures: { label: string; error: string }[];
 }
 
 interface DesignUploadState {
@@ -39,9 +37,15 @@ interface DesignUploadState {
 
 const Ctx = createContext<DesignUploadState | null>(null);
 
+function errorText(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  return 'No se pudo enviar. Revisa tu conexión.';
+}
+
 /**
  * Subidas de diseños después de crear la cita. Vive en el layout de (client): sigue aunque la clienta
- * pase de "Pagar anticipo" a "Reserva lista". Una cola por cita, de a una petición a la vez.
+ * pase de "Pagar anticipo" a "Reserva lista". Una cola por cita, de a una petición a la vez; cada foto
+ * va al ítem de su propio servicio.
  */
 export function DesignUploadProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
@@ -69,7 +73,7 @@ export function DesignUploadProvider({ children }: { children: React.ReactNode }
           task.error = undefined;
         } catch (e) {
           task.state = 'failed';
-          task.error = e instanceof ApiError ? e.message : 'No se pudo subir.';
+          task.error = errorText(e);
         }
         bump();
       }
@@ -104,13 +108,11 @@ export function DesignUploadProvider({ children }: { children: React.ReactNode }
     const job = jobs.current.get(appointmentId);
     if (!job) return null;
     const photos = job.tasks.filter((t) => t.kind === 'photo');
-    const failed = job.tasks.filter((t) => t.state === 'failed');
     return {
       photosTotal: photos.length,
       photosDone: photos.filter((t) => t.state === 'done').length,
-      failed: failed.length,
       running: job.running,
-      lastError: failed[failed.length - 1]?.error,
+      failures: job.tasks.filter((t) => t.state === 'failed').map((t) => ({ label: t.label, error: t.error ?? '' })),
     };
   }, []);
 
@@ -125,14 +127,15 @@ export function useDesignUploads(): DesignUploadState {
   return ctx;
 }
 
-/** Aviso de progreso: "Subiendo diseños 2/3", "Diseños enviados" o error con "Reintentar". */
+/** Aviso de progreso: "Subiendo diseños 2/3", "Diseños enviados" o qué falló (foto y servicio) con "Reintentar". */
 export function DesignUploadBanner({ appointmentId }: { appointmentId: string }) {
   const uploads = useDesignUploads();
   const p = uploads.progress(appointmentId);
   if (!p) return null;
-  const done = !p.running && p.failed === 0;
+  const failed = p.failures.length;
+  const done = !p.running && failed === 0;
   return (
-    <View style={[styles.box, p.failed > 0 && !p.running ? styles.boxError : done ? styles.boxOk : null]}>
+    <View style={[styles.box, failed > 0 && !p.running ? styles.boxError : done ? styles.boxOk : null]}>
       <View style={styles.row}>
         {p.running && <ActivityIndicator color={colors.gold} />}
         <Text style={styles.text}>
@@ -140,14 +143,20 @@ export function DesignUploadBanner({ appointmentId }: { appointmentId: string })
             ? p.photosTotal > 0
               ? `Subiendo diseños ${Math.min(p.photosDone + 1, p.photosTotal)}/${p.photosTotal}…`
               : 'Guardando cómo quieres tu diseño…'
-            : p.failed > 0
-              ? `No se pudo enviar ${p.failed === 1 ? 'un diseño' : `${p.failed} diseños`}.`
+            : failed > 0
+              ? failed === 1
+                ? 'No se pudo enviar 1 parte de tu diseño:'
+                : `No se pudieron enviar ${failed} partes de tu diseño:`
               : '📸 Tus diseños ya los puede ver tu manicurista.'}
         </Text>
       </View>
-      {!p.running && p.failed > 0 && (
+      {!p.running && failed > 0 && (
         <>
-          {!!p.lastError && <Text style={styles.helper}>{p.lastError}</Text>}
+          {p.failures.map((f, i) => (
+            <Text key={`${f.label}-${i}`} style={styles.failure}>
+              • {f.label}: {f.error}
+            </Text>
+          ))}
           <Button title="Reintentar" variant="secondary" onPress={() => uploads.retry(appointmentId)} />
           <Text style={styles.helper}>Puedes seguir con el pago: también puedes agregarlos luego en Mis citas.</Text>
         </>
@@ -170,29 +179,6 @@ const styles = StyleSheet.create({
   boxError: { backgroundColor: '#FFF7ED', borderColor: '#E6B17E' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   text: { flex: 1, fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
+  failure: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
   helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted },
 });
-
-/** Tareas de subida de la cita recién creada: cada servicio del carrito va a SU ítem (mismo serviceId). */
-export function designTasksFor(
-  appt: AppointmentRecord,
-  cartItems: {
-    serviceId: string;
-    designPhotos: { key: string; uri: string }[];
-    designNote: string;
-    designPreference: 'AS_PHOTO' | 'WITH_CHANGES' | null;
-  }[],
-): DesignTask[] {
-  const tasks: DesignTask[] = [];
-  for (const c of cartItems) {
-    const itemId = appt.items?.find((i) => i.serviceId === c.serviceId)?.id;
-    if (!itemId) continue; // API anterior sin ids de ítem: no hay dónde subir
-    // La opción solo cuenta si subió fotos (los chips solo se muestran con al menos una)
-    const preference = c.designPhotos.length > 0 ? c.designPreference : null;
-    if (c.designNote.trim() || preference) {
-      tasks.push({ key: `${itemId}-note`, kind: 'note', itemId, note: c.designNote.trim(), preference });
-    }
-    for (const p of c.designPhotos) tasks.push({ key: `${itemId}-${p.key}`, kind: 'photo', itemId, uri: p.uri });
-  }
-  return tasks;
-}

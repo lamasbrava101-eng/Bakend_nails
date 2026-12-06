@@ -121,6 +121,59 @@ describe('Fotos del diseño por servicio (fase 4.5)', () => {
     expect(itemOf((adminDay.body.data as Array<{ id: string; items: PresentedItem[] }>).find((a) => a.id === b.id)!, b.feet).designPhotos).toHaveLength(1);
   });
 
+  it('carrito con 3 fotos en manos + 3 en pies: se guardan las 6, cada una en su ítem, con su nota y opción', async () => {
+    const b = await book(ana);
+    // Mismo orden que la app (designTasksFor): nota/opción y luego fotos, servicio por servicio
+    const note = (item: string, body: object) =>
+      request(app).patch(`${API}/appointments/${b.id}/items/${item}/design-note`).set(bearer(ana.token)).send(body);
+    expect((await note(b.hands, { designNote: 'una combinación entre ellas', designPreference: 'WITH_CHANGES' })).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await upload(ana, photosUrl(b, b.hands), JPG, `manos-${i}.jpg`)).status).toBe(201);
+    expect((await note(b.feet, { designNote: null, designPreference: 'AS_PHOTO' })).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await upload(ana, photosUrl(b, b.feet), JPG, `pies-${i}.jpg`)).status).toBe(201);
+
+    // 6 en la cita, 3 por ítem: el límite nunca suma servicios distintos
+    expect(await db().appointmentDesignPhoto.count({ where: { appointmentId: b.id } })).toBe(6);
+    expect(await db().appointmentDesignPhoto.count({ where: { appointmentItemId: b.hands } })).toBe(3);
+    expect(await db().appointmentDesignPhoto.count({ where: { appointmentItemId: b.feet } })).toBe(3);
+    expect(designs().paths().filter((x) => x.startsWith(`${b.id}/${b.hands}/`))).toHaveLength(3);
+    expect(designs().paths().filter((x) => x.startsWith(`${b.id}/${b.feet}/`))).toHaveLength(3);
+
+    const mani = await loginManicurist();
+    const staff = await request(app).get(`${API}/appointments/${b.id}`).set(bearer(mani.token));
+    expect(itemOf(staff.body.data, b.hands)).toMatchObject({ designNote: 'una combinación entre ellas', designPreference: 'WITH_CHANGES' });
+    expect(itemOf(staff.body.data, b.hands).designPhotos).toHaveLength(3);
+    expect(itemOf(staff.body.data, b.feet)).toMatchObject({ designNote: null, designPreference: 'AS_PHOTO' });
+    expect(itemOf(staff.body.data, b.feet).designPhotos).toHaveLength(3);
+
+    // 4.ª foto en el mismo servicio → 422 (en cualquiera de los dos)
+    for (const item of [b.hands, b.feet]) {
+      const fourth = await upload(ana, photosUrl(b, item), JPG, 'cuarta.jpg');
+      expect(fourth.status).toBe(422);
+      expect(fourth.body.error.message).toBe('Máximo 3 fotos por servicio.');
+    }
+    expect(await db().appointmentDesignPhoto.count({ where: { appointmentId: b.id } })).toBe(6);
+  });
+
+  it('multipart como lo arma la app (expo/fetch con File: nombre, tipo y fin con CRLF) se acepta', async () => {
+    const b = await book(ana);
+    const boundary = '----ExpoFetchBoundary7MA4YWxkTrZu0gW';
+    // Mismo formato que convertFormDataAsync de expo/fetch: encabezados en minúscula, CRLF y cierre "--boundary--\r\n"
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\ncontent-disposition: form-data; name="photo"; filename="b3f1c2.jpg"\r\ncontent-type: image/jpeg\r\n\r\n`,
+      ),
+      JPG,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const res = await request(app)
+      .post(photosUrl(b, b.hands))
+      .set(bearer(ana.token))
+      .set('Content-Type', `multipart/form-data; boundary=${boundary}`)
+      .send(body);
+    expect(res.status).toBe(201);
+    expect(itemOf(res.body.data, b.hands).designPhotos).toHaveLength(1);
+  });
+
   it('otra clienta no ve, no sube ni borra; staff no sube (403); servicio de otra cita → 404', async () => {
     const b = await book(ana);
     const up = await upload(ana, photosUrl(b, b.hands));
