@@ -41,6 +41,8 @@ model User {
   passwordResetTokens   PasswordResetToken[]
   appointments          Appointment[]        @relation("AppointmentClient")
   completedAppointments Appointment[]        @relation("AppointmentCompletedBy")
+  notifications         AppointmentNotification[]
+  pushTokens            PushToken[]
 
   @@map("users")
 }
@@ -256,6 +258,7 @@ model Appointment {
   logs  AppointmentLog[]
   items AppointmentItem[]
   designPhotos AppointmentDesignPhoto[]
+  notifications AppointmentNotification[]
 
   @@index([status, startAt])
   @@index([status, paymentDeadline])
@@ -309,6 +312,44 @@ model AppointmentDesignPhoto {
   @@index([appointmentItemId, sortOrder])
   @@index([appointmentId])
   @@map("appointment_design_photos")
+}
+
+/// Fase 4.7: avisos a la clienta (anticipo aprobado o rechazado). Se muestran en la app hasta que abre la cita.
+model AppointmentNotification {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointmentId String      @map("appointment_id") @db.Uuid
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  /// 'CONFIRMED' | 'REJECTED' (CHECK en la migración)
+  kind          String
+  notifiedAt    DateTime    @default(now()) @map("notified_at") @db.Timestamptz(3)
+  /// Cuándo la clienta abrió la cita (deja de mostrarse).
+  seenAt        DateTime?   @map("seen_at") @db.Timestamptz(3)
+  /// Cuándo se aceptó el envío push en el servicio de Expo (null: sin dispositivo o falló).
+  pushSentAt    DateTime?   @map("push_sent_at") @db.Timestamptz(3)
+
+  @@index([userId, seenAt])
+  @@index([appointmentId])
+  @@map("appointment_notifications")
+}
+
+/// Fase 4.7: Expo push tokens de las clientas (APK / development build). Un token pertenece a una sola usuaria.
+model PushToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String    @unique
+  /// 'ios' | 'android' (CHECK en la migración)
+  platform   String
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Al cerrar sesión o si Expo responde DeviceNotRegistered.
+  disabledAt DateTime? @map("disabled_at") @db.Timestamptz(3)
+
+  @@index([userId, active])
+  @@map("push_tokens")
 }
 
 model AppointmentLog {

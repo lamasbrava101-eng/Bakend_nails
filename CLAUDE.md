@@ -65,6 +65,11 @@ Estructura de rutas:
 
 - **Subir archivos desde la app (corregido en la fase 4.5):** en Expo SDK 58 el `fetch` global es `expo/fetch` (salvo `EXPO_PUBLIC_USE_RN_FETCH`). Su FormData solo acepta texto, `Blob` o un `File` de `expo-file-system`. El `{ uri, name, type }` de React Native clásico falla en el teléfono con "Unsupported FormDataPart implementation" y la petición nunca llega a la API. Usar `form.append('photo', new File(uri))`, como en `src/features/design/api.ts`. `expo-file-system` es dependencia directa desde entonces (`npx expo install`). Las tareas de subida se arman en `src/features/design/tasks.ts` (lógica pura: cada foto va al ítem de su servicio, con tope de 3 por servicio, y cada tarea lleva una etiqueta para el aviso de error).
 
+- **Fase 4.7 (avisos a la clienta):**
+  - `src/features/notifications/ClientNotices.tsx` (`ClientNoticesProvider` en `(client)/_layout`, aviso flotante en `(client)/(tabs)/_layout` y puntito dorado en la pestaña Citas) lee `GET /me/notifications`. Se refresca al volver a primer plano (AppState), al entrar a Citas y cada 60 s con la app abierta.
+  - Abrir la cita (Mis citas, `?open=<id>`) la marca vista con `POST /me/notifications/seen`.
+  - Push (`src/lib/pushNotifications.ts`), solo fuera de Expo Go mediante `getNotifications()`: crea el canal `appointment-updates`, pide permiso, obtiene el token con `extra.eas.projectId` (sin él no registra), hace `POST /me/push-tokens` y al tocar la notificación abre la cita. `signOut` llama primero a `DELETE /me/push-tokens`.
+
 Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviado en el body para móvil.
 
 ## Backend: arquitectura actual
@@ -185,7 +190,12 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
   - Cada ítem de las respuestas trae `id`, `designNote` y `designPhotos[{id,url,createdAt}]` con URL firmada. Las citas anteriores al carrito tienen `id: null` y no admiten fotos.
   - En desarrollo sin `VOUCHER_LOCAL_DIR` las fotos quedan en memoria y se pierden al reiniciar la API.
   - Fase 4.6 (migración `design_preference`): `appointment_items.design_preference` (TEXT nullable, CHECK `AS_PHOTO`/`WITH_CHANGES`). `PATCH …/design-note` acepta `designNote` y/o `designPreference`: al menos uno, `.strict()`, y lo que no viene no cambia. Cada ítem trae `designPreference`.
-- Estado de las pruebas (2026-12-06, arreglo de subida de fotos): 147/147. En la fase 4.6 eran 145. En la fase 4.5 eran 144 y en la fase 4, 138. Tras P7 (2026-12-02): `npm test` daba 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+- **Avisos y push (fase 4.7, migración `client_notifications`):**
+  - Tablas `appointment_notifications` (kind CONFIRMED|REJECTED, `notified_at`, `seen_at`, `push_sent_at`) y `push_tokens` (token único, plataforma ios|android, `active`, `disabled_at`), ambas con RLS.
+  - `approve`/`reject` llaman a `notifyAppointmentReview` (`src/services/clientNotification.service.ts`), que nunca lanza: guarda el aviso y envía el push con `fetch` a `https://exp.host/--/api/v2/push/send` (`src/notifications/expoPush.ts`, timeout de 5 s y `EXPO_ACCESS_TOKEN` opcional). `DeviceNotRegistered` desactiva el token y el log no lleva tokens ni datos personales. Las citas sin `clientId` no generan aviso.
+  - En pruebas el push nunca sale a la red: `setPushFetch` con un fetch falso, y `resetData()` lo vuelve a null.
+  - Un token que se registra con otra cuenta pasa a la cuenta actual.
+- Estado de las pruebas (2026-12-06, fase 4.7): 152/152. Tras el arreglo de subida de fotos eran 147. En la fase 4.6 eran 145. En la fase 4.5 eran 144 y en la fase 4, 138. Tras P7 (2026-12-02): `npm test` daba 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
 - `npm run lint` (tras P7): limpio. En P7 se borró la variable `holder` sin usar de `voucherOcr.ts` (era el único error). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - `npx expo lint` en mobile: 18 problemas tras las fases 4, 4.5 y 4.6 (2026-12-06), todos anteriores. El 2026-12-03 eran 42 (12 errores, 30 advertencias). Los 3 `import/namespace` de `appointmentNotifications.ts` desaparecieron al cargar `expo-notifications` bajo demanda.
 - **Expo Go:** `expo-notifications` se carga solo fuera de Expo Go (`getNotifications()` en `src/lib/appointmentNotifications.ts`): importarlo en Expo Go rompía con "Cannot find native module ExpoApplication". En Expo Go no hay recordatorios locales; en APK sí. La app no registra tokens push (los recordatorios del servidor van por correo/WhatsApp). `react-dom` fijado en `19.3.0` (igual que `react`) para que `npx expo install` no choque.

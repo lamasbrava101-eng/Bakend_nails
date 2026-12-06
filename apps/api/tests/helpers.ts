@@ -10,6 +10,7 @@ import { createApp } from '../src/app.js';
 import { getPrisma } from '../src/db/prisma.js';
 import { seedAll } from '../src/db/seed.js';
 import { LocalVoucherStorage, setDesignStorage, setVoucherStorage } from '../src/storage/voucherStorage.js';
+import { setPushFetch } from '../src/notifications/expoPush.js';
 import { toStudyDate } from '../src/utils/time.js';
 
 export const app = createApp();
@@ -53,6 +54,8 @@ export async function resetData(): Promise<void> {
   // Comprobantes en memoria, vacíos en cada prueba (nunca Supabase real)
   setVoucherStorage(new LocalVoucherStorage());
   setDesignStorage(new LocalVoucherStorage());
+  // Push: nunca a la red en pruebas (cada prueba que lo necesite inyecta su fetch falso)
+  setPushFetch(null);
 }
 
 export function bearer(token: string): Record<string, string> {

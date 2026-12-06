@@ -11,6 +11,7 @@ import { parseDesignPhoto, parseVoucherImage, type VoucherImage } from '../utils
 import { hashAppointmentToken, newAppointmentToken } from '../utils/appointmentToken.js';
 import { getDesignStorage, getVoucherStorage } from '../storage/voucherStorage.js';
 import { designEnv } from '../config/env.js';
+import { notifyAppointmentReview } from './clientNotification.service.js';
 import { randomUUID } from 'node:crypto';
 import type {
   AppointmentItemRecord,
@@ -589,12 +590,17 @@ export const appointmentService = {
 
   async approve(id: string): Promise<AppointmentRecord> {
     await expirePendingAppointments();
-    return requireTransition(id, ['PENDING_PAYMENT'], { status: 'CONFIRMED' });
+    const appt = await requireTransition(id, ['PENDING_PAYMENT'], { status: 'CONFIRMED' });
+    // Fase 4.7: aviso en la app + push. Nunca lanza: la aprobación ya quedó hecha.
+    await notifyAppointmentReview(appt, 'CONFIRMED');
+    return appt;
   },
 
   async reject(id: string): Promise<AppointmentRecord> {
     await expirePendingAppointments();
-    return requireTransition(id, ['PENDING_PAYMENT'], { status: 'CANCELLED' });
+    const appt = await requireTransition(id, ['PENDING_PAYMENT'], { status: 'CANCELLED' });
+    await notifyAppointmentReview(appt, 'REJECTED');
+    return appt;
   },
 
   async complete(

@@ -22,7 +22,7 @@ type NotificationsApi = typeof NotificationsModule;
 let notificationsModule: NotificationsApi | null | undefined;
 
 /** true dentro de Expo Go (cualquiera de las dos señales basta). */
-function isExpoGo(): boolean {
+export function isExpoGo(): boolean {
   return (
     Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
     Constants.appOwnership === 'expo'
@@ -40,7 +40,7 @@ function isExpoGo(): boolean {
  *     requireOptionalNativeModule devuelve null en vez de lanzar error.
  *  3. Solo entonces (APK / development build) se carga.
  */
-function getNotifications(): NotificationsApi | null {
+export function getNotifications(): NotificationsApi | null {
   if (notificationsModule !== undefined) return notificationsModule;
   if (isExpoGo() || !requireOptionalNativeModule('ExpoApplication')) {
     notificationsModule = null;
@@ -75,7 +75,8 @@ async function writeMap(map: ReminderMap): Promise<void> {
   }
 }
 
-async function ensureHandler(): Promise<void> {
+/** También lo usa el push de la fase 4.7: muestra el aviso aunque la app esté abierta. */
+export async function ensureHandler(): Promise<void> {
   if (handlerConfigured) return;
   const Notifications = getNotifications();
   if (!Notifications) return;

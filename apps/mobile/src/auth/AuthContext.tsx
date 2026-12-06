@@ -9,6 +9,7 @@ import {
   saveUser,
 } from '@/auth/storage';
 import { env } from '@/config/env';
+import { unregisterPushNotifications } from '@/lib/pushNotifications';
 import type { AuthSession, AuthUser } from '@/types/auth';
 
 interface AuthContextValue {
@@ -169,6 +170,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      // Fase 4.7: este teléfono deja de recibir avisos de esta cuenta (con la sesión aún válida)
+      await unregisterPushNotifications();
       const refreshToken = await getRefreshToken();
       if (refreshToken) {
         await fetchWithTimeout(

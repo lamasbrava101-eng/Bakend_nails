@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { Screen } from '@/components/ui/Screen';
@@ -14,6 +14,7 @@ import { formatMoney } from '@/lib/format';
 import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLocationCard';
 import { AREA_LABELS } from '@/features/catalog/types';
 import { DesignItemEditor, DesignReadOnly, canEditDesign } from '@/features/design/DesignItemSection';
+import { useClientNotices } from '@/features/notifications/ClientNotices';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 function statusLabel(status: AppointmentRecord['status']): string {
@@ -135,6 +136,38 @@ export default function ClientAppointmentsScreen() {
     void syncAppointmentReminders(data, 'client');
   }, [appointmentsQuery.data]);
 
+  // Fase 4.7: avisos (cita confirmada / comprobante rechazado)
+  const notices = useClientNotices();
+  const refetchAppointments = appointmentsQuery.refetch;
+  const refreshNotices = notices.refresh;
+  // Al entrar a la pestaña: citas y avisos al día
+  useFocusEffect(
+    useCallback(() => {
+      void refetchAppointments();
+      refreshNotices();
+    }, [refetchAppointments, refreshNotices]),
+  );
+
+  // ?open=<id> (aviso o notificación tocada): abre el detalle de esa cita una vez
+  const { open } = useLocalSearchParams<{ open?: string }>();
+  const [handledOpen, setHandledOpen] = useState<string | undefined>(undefined);
+  if (!open && handledOpen) setHandledOpen(undefined);
+  if (open && open !== handledOpen && appointmentsQuery.data) {
+    setHandledOpen(open);
+    const found = appointmentsQuery.data.find((a) => a.id === open);
+    if (found) setSelected(found);
+  }
+  useEffect(() => {
+    if (open && open === handledOpen) router.setParams({ open: undefined } as never);
+  }, [open, handledOpen]);
+
+  // Abrir la cita marca su aviso como visto (en la BD): no se repite
+  const markSeen = notices.markSeen;
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (selectedId) markSeen(selectedId);
+  }, [selectedId, markSeen]);
+
   const lengthLabelMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const l of lengthsQuery.data ?? []) map.set(l.code, l.label);
@@ -201,6 +234,7 @@ export default function ClientAppointmentsScreen() {
       <Pressable key={appt.id} style={styles.apptCard} onPress={() => setSelected(appt)}>
         <View style={styles.apptHeader}>
           <View style={{ flex: 1, gap: 2 }}>
+            {notices.hasUnseen(appt.id) && <Text style={styles.newBadge}>● Novedad</Text>}
             <Text style={styles.serviceName}>{appt.serviceName}</Text>
             <Text style={styles.metaText}>{formatDateShort(appt)} · {formatShift(appt)}</Text>
             {!!paymentNote(appt) && <Text style={styles.paymentNote}>{paymentNote(appt)}</Text>}
@@ -451,6 +485,7 @@ const styles = StyleSheet.create({
   apptFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   amount: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.gold },
   viewDetail: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
+  newBadge: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.xs, color: colors.gold },
   paymentNote: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.xs, color: '#8A4B12' },
   itemRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   itemName: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
