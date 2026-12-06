@@ -36,6 +36,27 @@ function durationRangeError(minText: string, maxText: string): string | null {
   if (parseNumber(minText) > parseNumber(maxText)) return 'La duración mínima no puede ser mayor que la máxima.';
   return null;
 }
+
+/** Menos que esto es casi seguro un error de tipeo (por ejemplo "3" pensando en horas): se pide confirmar. */
+const SHORT_DURATION_MIN = 15;
+
+/**
+ * Si alguna duración es menor de 15 min, pregunta "¿Seguro? Son solo X minutos" antes de guardar.
+ * Sin duraciones cortas, guarda de inmediato.
+ */
+function confirmShortDurations(minutes: number[], save: () => void) {
+  const shortest = Math.min(...minutes);
+  if (shortest >= SHORT_DURATION_MIN) return save();
+  Alert.alert(
+    '¿Seguro?',
+    `Son solo ${shortest} ${shortest === 1 ? 'minuto' : 'minutos'}. Revisa las horas y los minutos del servicio.`,
+    [
+      { text: 'Corregir', style: 'cancel' },
+      { text: 'Sí, guardar', onPress: save },
+    ],
+  );
+}
+
 const EFFECT_TYPES: { value: EffectType; label: string }[] = [
   { value: 'EFFECT', label: 'Efecto / adicional' },
   { value: 'REMOVAL', label: 'Retiro' },
@@ -200,7 +221,7 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
     if (!Number.isFinite(price) || price < 0) return setErr('Ingresa un precio válido.');
     const rangeErr = durationRangeError(durMin, durMax);
     if (rangeErr) return setErr(rangeErr);
-    saveMutation.mutate();
+    confirmShortDurations([parseNumber(durMin), parseNumber(durMax)], () => saveMutation.mutate());
   };
 
   return (
@@ -488,19 +509,23 @@ export default function ManageCatalogScreen() {
   const onCreateService = (values: ServiceForm) => {
     setServiceMsg(null);
     setServiceErr(null);
-    createServiceMutation.mutate({
-      name: values.name.trim(),
-      category: values.category,
-      description: values.description?.trim() || null,
-      imageUrl: newServiceImage,
-      basePrice: parseNumber(values.basePrice),
-      area: values.area,
-      durationMinMin: parseNumber(values.durationMinMin),
-      durationMaxMin: parseNumber(values.durationMaxMin),
-      removalPrice: values.removalPrice ? parseNumber(values.removalPrice) : 0,
-      removalDurationMin: values.removalDurationMin ? parseNumber(values.removalDurationMin) : 0,
-      active: true,
-    });
+    const durationMinMin = parseNumber(values.durationMinMin);
+    const durationMaxMin = parseNumber(values.durationMaxMin);
+    confirmShortDurations([durationMinMin, durationMaxMin], () =>
+      createServiceMutation.mutate({
+        name: values.name.trim(),
+        category: values.category,
+        description: values.description?.trim() || null,
+        imageUrl: newServiceImage,
+        basePrice: parseNumber(values.basePrice),
+        area: values.area,
+        durationMinMin,
+        durationMaxMin,
+        removalPrice: values.removalPrice ? parseNumber(values.removalPrice) : 0,
+        removalDurationMin: values.removalDurationMin ? parseNumber(values.removalDurationMin) : 0,
+        active: true,
+      }),
+    );
   };
 
   const onCreateEffect = (values: EffectForm) => {

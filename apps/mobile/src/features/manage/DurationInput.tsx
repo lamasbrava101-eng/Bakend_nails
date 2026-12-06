@@ -25,7 +25,7 @@ function combine(h: string, m: string): string {
 const digits = (t: string) => t.replace(/[^0-9]/g, '');
 
 /**
- * Duración en dos casillas, "Horas" y "Minutos" (0–59), con el total en vivo: "= 210 min · 3 h 30".
+ * Duración en dos casillas, "Horas" y "Minutos" (0–59), con el total en vivo: "= 3 h 30 (210 min)".
  * Recibe y entrega el total en minutos como texto (lo que valida el formulario y envía a la API).
  * Si el formulario cambia el valor desde afuera (por ejemplo, al limpiarlo), las casillas se actualizan.
  */
@@ -74,7 +74,7 @@ export function DurationInput({
         <Text style={styles.error}>Los minutos van de 0 a 59.</Text>
       ) : total && n > 0 ? (
         <Text style={styles.total}>
-          = {n} min · {shortDuration(n)}
+          = {shortDuration(n)} ({n} min)
         </Text>
       ) : null}
       {!!error && !minutesOutOfRange && <Text style={styles.error}>{error}</Text>}
