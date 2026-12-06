@@ -16,6 +16,8 @@ export interface AppointmentItemRecord {
   /** null en citas anteriores al carrito (no admiten fotos). APIs viejas no lo envían. */
   id?: string | null;
   designNote?: string | null;
+  /** Fase 4.6: 'AS_PHOTO' | 'WITH_CHANGES' | null. */
+  designPreference?: 'AS_PHOTO' | 'WITH_CHANGES' | null;
   designPhotos?: DesignPhotoRecord[];
   serviceId: string;
   serviceName: string;

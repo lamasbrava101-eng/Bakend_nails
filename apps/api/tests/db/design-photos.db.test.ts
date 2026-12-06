@@ -71,7 +71,7 @@ function upload(session: Session, url: string, bytes = PNG, filename = 'diseno.p
   return request(app).post(url).set(bearer(session.token)).attach('photo', bytes, { filename, contentType: 'image/png' });
 }
 
-type PresentedItem = { id: string; designNote: string | null; designPhotos: Array<{ id: string; url: string | null }> };
+type PresentedItem = { id: string; designNote: string | null; designPreference?: string | null; designPhotos: Array<{ id: string; url: string | null }> };
 const itemOf = (appt: { items: PresentedItem[] }, id: string) => appt.items.find((i) => i.id === id)!;
 
 describe('Fotos del diseño por servicio (fase 4.5)', () => {
@@ -221,6 +221,56 @@ describe('Fotos del diseño por servicio (fase 4.5)', () => {
     expect((await request(app).patch(noteUrl).set(bearer(ana.token)).send({ designNote: 'x', extra: 1 })).status).toBe(422);
     const cleared = await request(app).patch(noteUrl).set(bearer(ana.token)).send({ designNote: '' });
     expect(itemOf(cleared.body.data, b.feet).designNote).toBeNull();
+  });
+
+  it('fase 4.6: preferencia "igual a la foto" / "con cambios" junto a la nota; se ve en la agenda', async () => {
+    const b = await book(ana);
+    const created = await request(app).get(`${API}/appointments/${b.id}`).set(bearer(ana.token));
+    expect(itemOf(created.body.data, b.hands).designPreference).toBeNull();
+    const noteUrl = (item: string) => `${API}/appointments/${b.id}/items/${item}/design-note`;
+
+    const both = await request(app).patch(noteUrl(b.hands)).set(bearer(ana.token)).send({ designPreference: 'WITH_CHANGES', designNote: 'Otro color, sin piedras' });
+    expect(both.status).toBe(200);
+    expect(itemOf(both.body.data, b.hands)).toMatchObject({ designPreference: 'WITH_CHANGES', designNote: 'Otro color, sin piedras' });
+    expect(itemOf(both.body.data, b.feet).designPreference).toBeNull();
+
+    // Solo la preferencia: la nota no cambia
+    const onlyPref = await request(app).patch(noteUrl(b.hands)).set(bearer(ana.token)).send({ designPreference: 'AS_PHOTO' });
+    expect(itemOf(onlyPref.body.data, b.hands)).toMatchObject({ designPreference: 'AS_PHOTO', designNote: 'Otro color, sin piedras' });
+    // Solo la nota (como en la fase 4.5): la preferencia no cambia
+    const onlyNote = await request(app).patch(noteUrl(b.hands)).set(bearer(ana.token)).send({ designNote: 'Igual, pero corto' });
+    expect(itemOf(onlyNote.body.data, b.hands)).toMatchObject({ designPreference: 'AS_PHOTO', designNote: 'Igual, pero corto' });
+
+    // Valores inválidos → 422 (y nada cambia)
+    for (const body of [{ designPreference: 'IGUAL' }, { designPreference: 'as_photo' }, { designPreference: 1 }, {}, { designPreference: 'AS_PHOTO', extra: true }]) {
+      expect((await request(app).patch(noteUrl(b.hands)).set(bearer(ana.token)).send(body)).status).toBe(422);
+    }
+    expect((await db().appointmentItem.findUniqueOrThrow({ where: { id: b.hands } })).designPreference).toBe('AS_PHOTO');
+
+    // Otra clienta → 404; staff → 403
+    const eva = await registerClient('eva.pref@test.com');
+    expect((await request(app).patch(noteUrl(b.hands)).set(bearer(eva.token)).send({ designPreference: 'WITH_CHANGES' })).status).toBe(404);
+    const mani = await loginManicurist();
+    expect((await request(app).patch(noteUrl(b.hands)).set(bearer(mani.token)).send({ designPreference: 'WITH_CHANGES' })).status).toBe(403);
+
+    // La agenda del staff y Mis citas la muestran
+    const agenda = (await request(app).get(`${API}/appointments`).set(bearer(mani.token))).body.data as Array<{ id: string; items: PresentedItem[] }>;
+    expect(itemOf(agenda.find((a) => a.id === b.id)!, b.hands).designPreference).toBe('AS_PHOTO');
+    const mine = (await request(app).get(`${API}/my-appointments`).set(bearer(ana.token))).body.data[0];
+    expect(itemOf(mine, b.hands).designPreference).toBe('AS_PHOTO');
+
+    // Se puede quitar (null)
+    const cleared = await request(app).patch(noteUrl(b.hands)).set(bearer(ana.token)).send({ designPreference: null });
+    expect(itemOf(cleared.body.data, b.hands).designPreference).toBeNull();
+
+    // Cita ya empezada → 409 DESIGN_LOCKED
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = (await db().appointment.findUniqueOrThrow({ where: { id: b.id } })).startAt;
+    vi.setSystemTime(new Date(start.getTime() + 60_000));
+    ana = await login('ana.diseno@test.com', 'password123');
+    const late = await request(app).patch(noteUrl(b.hands)).set(bearer(ana.token)).send({ designPreference: 'AS_PHOTO' });
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe('DESIGN_LOCKED');
   });
 
   it('cita ya empezada, cancelada o vencida → 409 (subir, borrar y nota); las fotos siguen visibles', async () => {

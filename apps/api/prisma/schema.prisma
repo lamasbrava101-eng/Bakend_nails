@@ -284,6 +284,8 @@ model AppointmentItem {
   sortOrder      Int             @default(0) @map("sort_order")
   /// Nota de la clienta para su manicurista (fase 4.5). Máximo 300 caracteres (CHECK en la migración).
   designNote     String?         @map("design_note")
+  /// Fase 4.6: cómo quiere el diseño: 'AS_PHOTO' (igual a la foto) o 'WITH_CHANGES' (con cambios). CHECK en la migración.
+  designPreference String?       @map("design_preference")
   designPhotos   AppointmentDesignPhoto[]
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 

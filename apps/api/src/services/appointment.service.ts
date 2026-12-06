@@ -17,6 +17,7 @@ import type {
   AppointmentLogRecord,
   AppointmentRecord,
   AppointmentStatus,
+  DesignPreference,
   Role,
   StudioConfigRecord,
   StudioShiftRecord,
@@ -555,11 +556,16 @@ export const appointmentService = {
     return (await appointmentRepo.find(appointmentId)) as AppointmentRecord;
   },
 
-  /** Fase 4.5: nota para la manicurista en un servicio (vacía = sin nota). */
-  async setDesignNote(appointmentId: string, itemId: string, note: string | null, userId: string): Promise<AppointmentRecord> {
+  /** Fase 4.5/4.6: nota (vacía = sin nota) y/o preferencia del diseño de un servicio. Lo que no viene no cambia. */
+  async setDesignNote(
+    appointmentId: string,
+    itemId: string,
+    body: { designNote?: string | null; designPreference?: DesignPreference | null },
+    userId: string,
+  ): Promise<AppointmentRecord> {
     await requireEditableItem(appointmentId, itemId, userId);
-    const value = note && note.trim() ? note.trim() : null;
-    if (!(await appointmentRepo.setDesignNote(appointmentId, itemId, value))) {
+    const note = body.designNote === undefined ? undefined : body.designNote && body.designNote.trim() ? body.designNote.trim() : null;
+    if (!(await appointmentRepo.setDesignNote(appointmentId, itemId, { note, preference: body.designPreference }))) {
       throw new AppError('NOT_FOUND', 404, 'Servicio no encontrado en esta cita.');
     }
     return (await appointmentRepo.find(appointmentId)) as AppointmentRecord;

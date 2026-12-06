@@ -273,7 +273,7 @@ export const appointmentController = {
 
   async setDesignNote(req: Request, res: Response, next: NextFunction) {
     try {
-      const appt = await appointmentService.setDesignNote(req.params.id, req.params.itemId, req.body.designNote, req.user!.id);
+      const appt = await appointmentService.setDesignNote(req.params.id, req.params.itemId, req.body, req.user!.id);
       res.status(200).json({ data: await presentOne(appt) });
     } catch (e) {
       next(e);

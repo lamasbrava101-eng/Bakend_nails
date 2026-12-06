@@ -10,7 +10,7 @@ import { saveDesignNote, uploadDesignPhoto } from './api';
 /** Una foto o una nota pendiente de enviar para un servicio de la cita recién creada. */
 export type DesignTask =
   | { key: string; kind: 'photo'; itemId: string; uri: string }
-  | { key: string; kind: 'note'; itemId: string; note: string };
+  | { key: string; kind: 'note'; itemId: string; note: string; preference: 'AS_PHOTO' | 'WITH_CHANGES' | null };
 
 type TaskState = 'pending' | 'running' | 'done' | 'failed';
 
@@ -64,7 +64,7 @@ export function DesignUploadProvider({ children }: { children: React.ReactNode }
           last =
             task.kind === 'photo'
               ? await uploadDesignPhoto(appointmentId, task.itemId, task.uri)
-              : await saveDesignNote(appointmentId, task.itemId, task.note);
+              : await saveDesignNote(appointmentId, task.itemId, task.note, task.preference);
           task.state = 'done';
           task.error = undefined;
         } catch (e) {
@@ -139,7 +139,7 @@ export function DesignUploadBanner({ appointmentId }: { appointmentId: string })
           {p.running
             ? p.photosTotal > 0
               ? `Subiendo diseños ${Math.min(p.photosDone + 1, p.photosTotal)}/${p.photosTotal}…`
-              : 'Guardando tus notas…'
+              : 'Guardando cómo quieres tu diseño…'
             : p.failed > 0
               ? `No se pudo enviar ${p.failed === 1 ? 'un diseño' : `${p.failed} diseños`}.`
               : '📸 Tus diseños ya los puede ver tu manicurista.'}
@@ -176,13 +176,22 @@ const styles = StyleSheet.create({
 /** Tareas de subida de la cita recién creada: cada servicio del carrito va a SU ítem (mismo serviceId). */
 export function designTasksFor(
   appt: AppointmentRecord,
-  cartItems: { serviceId: string; designPhotos: { key: string; uri: string }[]; designNote: string }[],
+  cartItems: {
+    serviceId: string;
+    designPhotos: { key: string; uri: string }[];
+    designNote: string;
+    designPreference: 'AS_PHOTO' | 'WITH_CHANGES' | null;
+  }[],
 ): DesignTask[] {
   const tasks: DesignTask[] = [];
   for (const c of cartItems) {
     const itemId = appt.items?.find((i) => i.serviceId === c.serviceId)?.id;
     if (!itemId) continue; // API anterior sin ids de ítem: no hay dónde subir
-    if (c.designNote.trim()) tasks.push({ key: `${itemId}-note`, kind: 'note', itemId, note: c.designNote.trim() });
+    // La opción solo cuenta si subió fotos (los chips solo se muestran con al menos una)
+    const preference = c.designPhotos.length > 0 ? c.designPreference : null;
+    if (c.designNote.trim() || preference) {
+      tasks.push({ key: `${itemId}-note`, kind: 'note', itemId, note: c.designNote.trim(), preference });
+    }
     for (const p of c.designPhotos) tasks.push({ key: `${itemId}-${p.key}`, kind: 'photo', itemId, uri: p.uri });
   }
   return tasks;

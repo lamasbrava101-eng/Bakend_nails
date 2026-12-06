@@ -14,6 +14,7 @@ import { formatMoney } from '@/lib/format';
 import { Input } from '@/components/ui/Input';
 import { DesignPhotoStrip } from '@/features/design/DesignPhotoStrip';
 import { DESIGN_NOTE_MAX, MAX_DESIGN_PHOTOS, pickDesignPhotos } from '@/features/design/photos';
+import { DESIGN_FIELD_LABEL, DESIGN_FIELD_PLACEHOLDER, DesignPreferenceChips } from '@/features/design/preference';
 import { colors, radius, spacing } from '@/theme/theme';
 
 export default function ServiceDetailScreen() {
@@ -36,6 +37,7 @@ export default function ServiceDetailScreen() {
   const [includeRemoval, setIncludeRemoval] = useState(existing?.includeRemoval ?? false);
   const [designPhotos, setDesignPhotos] = useState(existing?.designPhotos ?? []);
   const [designNote, setDesignNote] = useState(existing?.designNote ?? '');
+  const [designPreference, setDesignPreference] = useState(existing?.designPreference ?? null);
   const [preparing, setPreparing] = useState(false);
 
   const addDesign = async (source: 'library' | 'camera') => {
@@ -81,6 +83,7 @@ export default function ServiceDetailScreen() {
       durationMaxMin: quoted.durationMaxMin,
       designPhotos,
       designNote: designNote.trim(),
+      designPreference: designPhotos.length > 0 ? designPreference : null,
     };
     const result = cart.add(entry);
     if (result === 'full') {
@@ -205,13 +208,14 @@ export default function ServiceDetailScreen() {
             adding={preparing}
             title={service.name}
           />
+          {designPhotos.length > 0 && <DesignPreferenceChips value={designPreference} onChange={setDesignPreference} />}
           <Input
-            label="Notas para tu manicurista"
+            label={DESIGN_FIELD_LABEL}
             value={designNote}
             onChangeText={setDesignNote}
             maxLength={DESIGN_NOTE_MAX}
             multiline
-            placeholder="Ej. francesa nude con puntas blancas, sin piedras"
+            placeholder={DESIGN_FIELD_PLACEHOLDER}
           />
           <Text style={[ui.helper, { textAlign: 'right' }]}>
             {designNote.length}/{DESIGN_NOTE_MAX}

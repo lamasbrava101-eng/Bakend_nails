@@ -119,9 +119,13 @@ export interface AppointmentDesignPhotoRecord {
 }
 
 /** Servicio guardado en una cita: id (null en citas anteriores al carrito), nota y fotos del diseño. */
+export type DesignPreference = 'AS_PHOTO' | 'WITH_CHANGES';
+
 export interface StoredAppointmentItemRecord extends AppointmentItemRecord {
   id: string | null;
   designNote: string | null;
+  /** Fase 4.6: "igual a la foto" o "con cambios"; null si no eligió. */
+  designPreference: DesignPreference | null;
   designPhotos: AppointmentDesignPhotoRecord[];
 }
 

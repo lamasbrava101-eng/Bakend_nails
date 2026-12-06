@@ -20,6 +20,8 @@ export interface CartItem {
   /** Fase 4.5: fotos del diseño ya comprimidas (archivos locales) y nota para la manicurista. Se suben al crear la cita. */
   designPhotos: { key: string; uri: string }[];
   designNote: string;
+  /** Fase 4.6: "igual a la foto" o "con cambios" (solo cuenta si hay fotos). */
+  designPreference: 'AS_PHOTO' | 'WITH_CHANGES' | null;
 }
 
 export type AddResult = 'added' | 'updated' | 'full';

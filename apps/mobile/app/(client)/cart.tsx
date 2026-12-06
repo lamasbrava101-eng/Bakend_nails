@@ -13,6 +13,7 @@ import { Row, formatRange, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
 import { DesignPhotoStrip } from '@/features/design/DesignPhotoStrip';
+import { DesignPreferenceTag } from '@/features/design/preference';
 import { colors, radius, spacing } from '@/theme/theme';
 
 export default function CartScreen() {
@@ -75,6 +76,7 @@ export default function CartScreen() {
                   {item.designPhotos.length > 0 && (
                     <DesignPhotoStrip photos={item.designPhotos} size={48} title={item.serviceName} />
                   )}
+                  {item.designPhotos.length > 0 && <DesignPreferenceTag value={item.designPreference} />}
                   {!!item.designNote && <Text style={ui.helper}>📝 {item.designNote}</Text>}
                   <View style={styles.actions}>
                     <Pressable

@@ -8,6 +8,13 @@ import { colors, radius, spacing, typography } from '@/theme/theme';
 import { deleteDesignPhoto, saveDesignNote, uploadDesignPhoto } from './api';
 import { DesignPhotoStrip } from './DesignPhotoStrip';
 import { DESIGN_NOTE_MAX, MAX_DESIGN_PHOTOS, pickDesignPhotos } from './photos';
+import {
+  DESIGN_FIELD_LABEL,
+  DESIGN_FIELD_PLACEHOLDER,
+  DesignPreferenceChips,
+  DesignPreferenceTag,
+  type DesignPreference,
+} from './preference';
 
 /** La clienta puede cambiar sus diseños mientras la cita esté activa y no haya empezado (misma regla que la API). */
 export function canEditDesign(appt: AppointmentRecord): boolean {
@@ -20,22 +27,23 @@ export function designPhotoCount(appt: AppointmentRecord): number {
   return (appt.items ?? []).reduce((n, i) => n + (i.designPhotos?.length ?? 0), 0);
 }
 
-/** Solo lectura (manicurista, historial): miniaturas con visor y la nota, si hay. */
+/** Solo lectura (manicurista, historial): miniaturas con visor, "✅ Igual a la foto" / "✏️ Con cambios" y la nota. */
 export function DesignReadOnly({ item, size = 64 }: { item: AppointmentItemRecord; size?: number }) {
   const photos = item.designPhotos ?? [];
-  if (photos.length === 0 && !item.designNote) return null;
+  if (photos.length === 0 && !item.designNote && !item.designPreference) return null;
   return (
     <View style={styles.readOnly}>
       {photos.length > 0 && (
         <DesignPhotoStrip photos={photos.map((p) => ({ key: p.id, uri: p.url }))} size={size} title={item.serviceName} />
       )}
+      <DesignPreferenceTag value={item.designPreference} />
       {!!item.designNote && <Text style={styles.note}>📝 {item.designNote}</Text>}
     </View>
   );
 }
 
 /**
- * Mis citas → detalle: por servicio, ver, agregar o quitar fotos y editar la nota hasta antes de la cita.
+ * Mis citas → detalle: por servicio, ver, agregar o quitar fotos y cambiar la opción y la nota hasta antes de la cita.
  * Cada cambio va directo a la API y `onUpdated` recibe la cita actualizada.
  */
 export function DesignItemEditor({
@@ -55,7 +63,8 @@ export function DesignItemEditor({
   const [savingNote, setSavingNote] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const noteChanged = note.trim() !== (item.designNote ?? '');
+  const [preference, setPreference] = useState<DesignPreference | null>(item.designPreference ?? null);
+  const noteChanged = note.trim() !== (item.designNote ?? '') || preference !== (item.designPreference ?? null);
 
   const fail = (e: unknown, fallback: string) => setError(e instanceof ApiError ? e.message : fallback);
 
@@ -97,7 +106,7 @@ export function DesignItemEditor({
     setError(null);
     setSavingNote(true);
     try {
-      onUpdated(await saveDesignNote(appt.id, itemId, note));
+      onUpdated(await saveDesignNote(appt.id, itemId, note, preference));
       setSaved(true);
     } catch (e) {
       fail(e, 'No se pudo guardar la nota.');
@@ -117,8 +126,17 @@ export function DesignItemEditor({
         size={64}
         title={item.serviceName}
       />
+      {(photos.length > 0 || preference !== null) && (
+        <DesignPreferenceChips
+          value={preference}
+          onChange={(v) => {
+            setPreference(v);
+            setSaved(false);
+          }}
+        />
+      )}
       <Input
-        label="Notas para tu manicurista"
+        label={DESIGN_FIELD_LABEL}
         value={note}
         onChangeText={(t) => {
           setNote(t);
@@ -126,15 +144,15 @@ export function DesignItemEditor({
         }}
         maxLength={DESIGN_NOTE_MAX}
         multiline
-        placeholder="Ej. francesa nude con puntas blancas"
+        placeholder={DESIGN_FIELD_PLACEHOLDER}
       />
       <View style={styles.noteRow}>
         <Text style={styles.helper}>
           {note.length}/{DESIGN_NOTE_MAX}
-          {saved && !noteChanged ? ' · Nota guardada' : ''}
+          {saved && !noteChanged ? ' · Guardado' : ''}
         </Text>
         {noteChanged && (
-          <Button title="Guardar nota" variant="secondary" onPress={() => void submitNote()} loading={savingNote} />
+          <Button title="Guardar" variant="secondary" onPress={() => void submitNote()} loading={savingNote} />
         )}
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}

@@ -35,7 +35,15 @@ export async function deleteDesignPhoto(appointmentId: string, itemId: string, p
   });
 }
 
-/** Nota para la manicurista (hasta 300 caracteres; vacía la borra). */
-export async function saveDesignNote(appointmentId: string, itemId: string, note: string): Promise<AppointmentRecord> {
-  return apiPatch<AppointmentRecord>(`${itemPath(appointmentId, itemId)}/design-note`, { designNote: note.trim() || null });
+/** Nota para la manicurista (hasta 300 caracteres; vacía la borra) y, si se indica, la preferencia del diseño. */
+export async function saveDesignNote(
+  appointmentId: string,
+  itemId: string,
+  note: string,
+  preference?: 'AS_PHOTO' | 'WITH_CHANGES' | null,
+): Promise<AppointmentRecord> {
+  return apiPatch<AppointmentRecord>(`${itemPath(appointmentId, itemId)}/design-note`, {
+    designNote: note.trim() || null,
+    ...(preference !== undefined ? { designPreference: preference } : {}),
+  });
 }

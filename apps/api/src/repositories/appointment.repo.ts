@@ -19,6 +19,7 @@ import type {
   AppointmentLogRecord,
   AppointmentRecord,
   AppointmentStatus,
+  DesignPreference,
   StoredAppointmentItemRecord,
 } from '../types/index.js';
 
@@ -46,6 +47,7 @@ function itemRecord(i: ItemRow): StoredAppointmentItemRecord {
   return {
     id: i.id,
     designNote: i.designNote,
+    designPreference: i.designPreference === 'AS_PHOTO' || i.designPreference === 'WITH_CHANGES' ? i.designPreference : null,
     designPhotos: (i.designPhotos ?? []).map(photoRecord),
     serviceId: i.serviceId,
     serviceName: i.serviceName,
@@ -64,6 +66,7 @@ function legacyItem(a: Appointment): StoredAppointmentItemRecord {
   return {
     id: null,
     designNote: null,
+    designPreference: null,
     designPhotos: [],
     serviceId: a.serviceId,
     serviceName: a.serviceName,
@@ -407,12 +410,19 @@ export const appointmentRepo = {
     });
   },
 
-  /** Guarda la nota del servicio. false si el servicio no es de esa cita. */
-  async setDesignNote(appointmentId: string, itemId: string, note: string | null): Promise<boolean> {
+  /** Guarda la nota y/o la preferencia del diseño (solo los campos enviados). false si el servicio no es de esa cita. */
+  async setDesignNote(
+    appointmentId: string,
+    itemId: string,
+    patch: { note?: string | null; preference?: DesignPreference | null },
+  ): Promise<boolean> {
     if (!isUuid(appointmentId) || !isUuid(itemId)) return false;
     const { count } = await getPrisma().appointmentItem.updateMany({
       where: { id: itemId, appointmentId },
-      data: { designNote: note },
+      data: {
+        ...(patch.note !== undefined ? { designNote: patch.note } : {}),
+        ...(patch.preference !== undefined ? { designPreference: patch.preference } : {}),
+      },
     });
     return count === 1;
   },
