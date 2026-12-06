@@ -5,6 +5,18 @@ export type AppointmentStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 
+export interface AppointmentItemRecord {
+  serviceId: string;
+  serviceName: string;
+  area: 'HANDS' | 'FEET';
+  length: 'S' | 'M' | 'L' | 'XL' | null;
+  effectIds: string[];
+  includeRemoval: boolean;
+  price: number;
+  durationMinMin: number;
+  durationMaxMin: number;
+}
+
 export type Reminder1hStatus = 'PENDING' | 'SENT' | 'SKIPPED';
 
 export interface AppointmentRecord {
@@ -21,6 +33,12 @@ export interface AppointmentRecord {
   startAt: string;
   endAt: string;
   durationMin: number;
+  /** Rango de duración (carrito). Las APIs viejas no lo envían. */
+  durationMinMin?: number;
+  durationMaxMin?: number;
+  /** Hasta cuándo puede subir el comprobante (PENDING_PAYMENT). null en citas antiguas. */
+  paymentDeadline?: string | null;
+  items?: AppointmentItemRecord[];
   priceTotal: number;
   status: AppointmentStatus;
   voucherUrl: string | null;
@@ -56,6 +74,12 @@ export interface StudioShiftRecord {
   active?: boolean;
 }
 
+export interface OpeningHoursRecord {
+  day: number; // 0 = domingo … 6 = sábado
+  open: string; // HH:mm
+  close: string; // HH:mm
+}
+
 export interface BlockedSlotRecord {
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
@@ -75,6 +99,10 @@ export interface StudioConfigRecord {
   accounts: BankAccountRecord[];
   shifts: StudioShiftRecord[];
   workingDays?: number[]; // 0..6
+  openingHours?: OpeningHoursRecord[];
+  slotIntervalMin?: number;
+  bufferMin?: number;
+  paymentWindowMin?: number;
   blockedDates?: string[];
   blockedSlots?: BlockedSlotRecord[];
   brandName: string;
@@ -107,10 +135,31 @@ export interface AvailabilityBlock {
   available: boolean;
 }
 
+export interface AvailabilityStart {
+  start: string; // HH:mm
+  startAt: string;
+  endEarliest: string;
+  endLatest: string;
+  reservedUntil: string;
+}
+
 export interface AvailabilityResponse {
   dayBlocked: boolean;
   message?: string;
   blocks: AvailabilityBlock[];
+  /** Solo si se pidió con durationMaxMin (agenda calculada del carrito). */
+  starts?: AvailabilityStart[];
+  opening?: { open: string; close: string } | null;
+  slotIntervalMin?: number;
+  bufferMin?: number;
+}
+
+export interface CreateCartAppointmentPayload {
+  clientName: string;
+  clientPhone: string;
+  clientEmail: string;
+  startAt: string;
+  items: { serviceId: string; length?: 'S' | 'M' | 'L' | 'XL'; effectIds: string[]; includeRemoval: boolean }[];
 }
 
 export interface CreateAppointmentPayload {

@@ -1,20 +1,29 @@
 import React from 'react';
 import { Stack } from 'expo-router';
+import { CartProvider } from '@/features/cart/CartContext';
 import { colors } from '@/theme/theme';
 
 export default function ClientLayout() {
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.cacao,
-        headerTitleStyle: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 22 },
-        contentStyle: { backgroundColor: colors.background },
-        headerShadowVisible: false,
-      }}
-    >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="booking" options={{ title: 'Reservar cita' }} />
-    </Stack>
+    <CartProvider>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.cacao,
+          headerTitleStyle: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 22 },
+          contentStyle: { backgroundColor: colors.background },
+          headerShadowVisible: false,
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* Flujo anterior de un servicio (se conserva; el catálogo ya no enlaza aquí). */}
+        <Stack.Screen name="booking" options={{ title: 'Reservar cita' }} />
+        <Stack.Screen name="service/[id]" options={{ title: 'Servicio' }} />
+        <Stack.Screen name="cart" options={{ title: 'Tu carrito' }} />
+        <Stack.Screen name="schedule" options={{ title: 'Elige tu horario' }} />
+        <Stack.Screen name="payment/[id]" options={{ title: 'Pagar anticipo', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen name="booking-success/[id]" options={{ title: 'Reserva lista', headerBackVisible: false, gestureEnabled: false }} />
+      </Stack>
+    </CartProvider>
   );
 }

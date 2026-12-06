@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { Screen } from '@/components/ui/Screen';
@@ -10,6 +11,7 @@ import { getEffects, getLengths } from '@/features/catalog/api';
 import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
 import { env } from '@/config/env';
 import { formatMoney } from '@/lib/format';
+import { AREA_LABELS } from '@/features/catalog/types';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 function statusLabel(status: AppointmentRecord['status']): string {
@@ -49,11 +51,29 @@ function toLocal(iso: string) {
   return DateTime.fromISO(iso, { zone: 'utc' }).setZone(env.studioTimeZone).setLocale('es');
 }
 
+/** Inicio y salida aproximada (inicio + rango de duración). endAt incluye la limpieza: no se muestra. */
 function formatShift(appt: AppointmentRecord): string {
   const s = toLocal(appt.startAt);
-  const e = toLocal(appt.endAt);
-  if (!s.isValid || !e.isValid) return '-';
-  return `${s.toFormat('HH:mm')} - ${e.toFormat('HH:mm')}`;
+  if (!s.isValid) return '-';
+  const min = appt.durationMinMin ?? appt.durationMin;
+  const max = appt.durationMaxMin ?? appt.durationMin;
+  const a = s.plus({ minutes: min }).toFormat('HH:mm');
+  const b = s.plus({ minutes: max }).toFormat('HH:mm');
+  return `${s.toFormat('HH:mm')} · salida aprox. ${a === b ? a : `${a}–${b}`}`;
+}
+
+/** Cita esperando el anticipo y aún dentro del plazo para pagarlo. */
+function canPay(appt: AppointmentRecord): boolean {
+  if (appt.status !== 'PENDING_PAYMENT' || appt.voucherUploadedAt) return false;
+  const deadline = appt.paymentDeadline
+    ? new Date(appt.paymentDeadline).getTime()
+    : new Date(appt.createdAt).getTime() + 15 * 60_000;
+  return deadline > Date.now();
+}
+
+function paymentNote(appt: AppointmentRecord): string | null {
+  if (appt.status !== 'PENDING_PAYMENT') return null;
+  return appt.voucherUploadedAt ? 'Comprobante en revisión' : 'Falta subir el comprobante';
 }
 
 function formatDateShort(appt: AppointmentRecord): string {
@@ -168,6 +188,11 @@ export default function ClientAppointmentsScreen() {
     );
   };
 
+  const openPayment = (id: string) => {
+    setSelected(null);
+    router.push({ pathname: '/(client)/payment/[id]', params: { id } } as never);
+  };
+
   const renderCard = (appt: AppointmentRecord) => {
     const sc = statusColors(appt.status);
     return (
@@ -176,6 +201,7 @@ export default function ClientAppointmentsScreen() {
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.serviceName}>{appt.serviceName}</Text>
             <Text style={styles.metaText}>{formatDateShort(appt)} · {formatShift(appt)}</Text>
+            {!!paymentNote(appt) && <Text style={styles.paymentNote}>{paymentNote(appt)}</Text>}
           </View>
           <View style={[styles.statusBadge, { backgroundColor: sc.bg, borderColor: sc.border }]}>
             <Text style={[styles.statusBadgeText, { color: sc.text }]}>{statusLabel(appt.status)}</Text>
@@ -183,7 +209,13 @@ export default function ClientAppointmentsScreen() {
         </View>
         <View style={styles.apptFooter}>
           <Text style={styles.amount}>{formatMoney(appt.priceTotal)}</Text>
-          <Text style={styles.viewDetail}>Ver detalle</Text>
+          {canPay(appt) ? (
+            <Pressable onPress={() => openPayment(appt.id)}>
+              <Text style={[styles.viewDetail, { color: colors.gold }]}>Pagar anticipo ›</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.viewDetail}>Ver detalle</Text>
+          )}
         </View>
       </Pressable>
     );
@@ -257,25 +289,58 @@ export default function ClientAppointmentsScreen() {
 
                   <View style={styles.infoBox}>
                     <InfoRow label="Fecha" value={formatDateLong(selected)} />
-                    <InfoRow label="Turno (bloque)" value={formatShift(selected)} />
-                    <InfoRow label="Servicio / sistema" value={selected.serviceName} />
-                    <InfoRow label="Largo" value={selectedDetail?.lengthLabel || selected.length} />
-                    <InfoRow
-                      label="Efectos / adicionales"
-                      value={
-                        selectedDetail && selectedDetail.effectNames.length > 0
-                          ? selectedDetail.effectNames.join(', ')
-                          : (selected.effectIds?.length ? `${selected.effectIds.length} adicional(es)` : 'Ninguno')
-                      }
-                    />
-                    <InfoRow label="Retiro" value={selected.includeRemoval ? 'Incluye retiro' : 'Sin retiro'} />
+                    <InfoRow label="Horario" value={formatShift(selected)} />
+                    {selected.items && selected.items.length > 0 ? (
+                      selected.items.map((item) => {
+                        const effects = item.effectIds.map((id) => effectNameMap.get(id)).filter(Boolean).join(', ');
+                        const detail = [
+                          AREA_LABELS[item.area],
+                          item.length ? lengthLabelMap.get(item.length) || item.length : null,
+                          effects || null,
+                          item.includeRemoval ? 'con retiro' : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        return (
+                          <View key={item.serviceId} style={styles.itemRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.itemName}>{item.serviceName}</Text>
+                              <Text style={styles.metaText}>{detail}</Text>
+                            </View>
+                            <Text style={styles.itemPrice}>{formatMoney(item.price)}</Text>
+                          </View>
+                        );
+                      })
+                    ) : (
+                      <>
+                        <InfoRow label="Servicio / sistema" value={selected.serviceName} />
+                        <InfoRow label="Largo" value={selectedDetail?.lengthLabel || selected.length} />
+                        <InfoRow
+                          label="Efectos / adicionales"
+                          value={
+                            selectedDetail && selectedDetail.effectNames.length > 0
+                              ? selectedDetail.effectNames.join(', ')
+                              : (selected.effectIds?.length ? `${selected.effectIds.length} adicional(es)` : 'Ninguno')
+                          }
+                        />
+                        <InfoRow label="Retiro" value={selected.includeRemoval ? 'Incluye retiro' : 'Sin retiro'} />
+                      </>
+                    )}
                     <InfoRow label="Monto total" value={formatMoney(selected.priceTotal)} strong />
                   </View>
 
-                  {(selected.status === 'CONFIRMED' || selected.status === 'COMPLETED') && selected.salonLocation ? (
+                  {canPay(selected) && (
+                    <Button title="Pagar anticipo y subir comprobante" onPress={() => openPayment(selected.id)} />
+                  )}
+
+                  {selected.salonLocation ? (
                     <View style={styles.locationCard}>
                       <Text style={styles.locationTitle}>Ubicación del Salón</Text>
-                      <Text style={styles.locationText}>Depósito validado. Esta es la ubicación para tu cita.</Text>
+                      <Text style={styles.locationText}>
+                        {selected.status === 'PENDING_PAYMENT'
+                          ? 'Recibimos tu comprobante. Esta es la ubicación para tu cita.'
+                          : 'Depósito validado. Esta es la ubicación para tu cita.'}
+                      </Text>
                       {!!selected.salonLocation.exactAddress && (
                         <View style={{ gap: 2 }}>
                           <Text style={styles.locationLabel}>Dirección exacta</Text>
@@ -401,6 +466,10 @@ const styles = StyleSheet.create({
   apptFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   amount: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.gold },
   viewDetail: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
+  paymentNote: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.xs, color: '#8A4B12' },
+  itemRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  itemName: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
+  itemPrice: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1 },
   statusBadgeText: { fontFamily: typography.fontFamily.sansBold, fontSize: 11 },
   modalBackdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },

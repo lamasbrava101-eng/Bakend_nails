@@ -3,6 +3,7 @@ import type {
   AppointmentRecord,
   AvailabilityResponse,
   CreateAppointmentPayload,
+  CreateCartAppointmentPayload,
   StudioConfigRecord,
   UploadVoucherPayload,
 } from './types';
@@ -10,6 +11,21 @@ import type {
 export async function getAvailability(date: string, durationMin?: number): Promise<AvailabilityResponse> {
   const q = durationMin && durationMin > 0 ? `&durationMin=${encodeURIComponent(String(durationMin))}` : '';
   return apiGet<AvailabilityResponse>(`/availability?date=${encodeURIComponent(date)}${q}`);
+}
+
+/** Horas de inicio posibles para una duración (carrito). */
+export async function getStartTimes(date: string, durationMinMin: number, durationMaxMin: number): Promise<AvailabilityResponse> {
+  const qs = new URLSearchParams({ date, durationMinMin: String(durationMinMin), durationMaxMin: String(durationMaxMin) });
+  return apiGet<AvailabilityResponse>(`/availability?${qs.toString()}`);
+}
+
+export async function createCartAppointment(payload: CreateCartAppointmentPayload): Promise<AppointmentRecord> {
+  return apiPost<AppointmentRecord>('/appointments', payload);
+}
+
+/** Detalle de una cita propia (la API exige sesión de la dueña o staff). */
+export async function getAppointment(id: string): Promise<AppointmentRecord> {
+  return apiGet<AppointmentRecord>(`/appointments/${encodeURIComponent(id)}`);
 }
 
 export async function getStudioConfig(): Promise<StudioConfigRecord> {

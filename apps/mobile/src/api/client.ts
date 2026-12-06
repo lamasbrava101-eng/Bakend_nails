@@ -64,6 +64,8 @@ export class ApiError extends Error {
   }
 }
 
+export const INVALID_CREDENTIALS_MESSAGE = 'Correo o contraseña incorrectos';
+
 export function translateApiMessage(message: string | undefined | null, status?: number): string {
   const raw = (message || '').trim();
   const m = raw.toLowerCase();
@@ -84,6 +86,10 @@ export function translateApiMessage(message: string | undefined | null, status?:
   }
   if (m.includes('outside working hours')) {
     return 'El horario seleccionado está fuera del horario de atención. Por favor elige otro horario.';
+  }
+  // Login con correo o contraseña equivocados (401 INVALID_CREDENTIALS): no es una sesión vencida.
+  if (m.includes('invalid credentials')) {
+    return INVALID_CREDENTIALS_MESSAGE;
   }
   if (m.includes('invalid or expired access token') || m.includes('missing or invalid authorization header') || m.includes('invalid token')) {
     return 'Tu sesión expiró o no es válida. Por favor inicia sesión nuevamente.';
@@ -120,10 +126,11 @@ async function parseError(res: Response): Promise<ApiError> {
   try {
     const json = (await res.json()) as { error?: { message?: string; code?: string; details?: unknown } };
     const raw = json?.error?.message;
+    const code = json?.error?.code;
     return new ApiError(
-      translateApiMessage(raw, res.status),
+      code === 'INVALID_CREDENTIALS' ? INVALID_CREDENTIALS_MESSAGE : translateApiMessage(raw, res.status),
       res.status,
-      json?.error?.code,
+      code,
       json?.error?.details,
     );
   } catch {

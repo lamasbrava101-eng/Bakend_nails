@@ -55,7 +55,9 @@ Código que no es ruta (api, auth, components, features, lib, theme, types) vive
 Estructura de rutas:
 - `index.tsx` redirige según rol: sin sesión → `(auth)/login`; `ADMIN`/`MANICURIST` → `(manicurist)/(tabs)`; `CLIENT` → `(client)/(tabs)`.
 - `(auth)`: login, register, forgot-password, reset-password.
-- `(client)/(tabs)`: index (inicio), catalog (catálogo + cotizador), appointments (Próximas / Historial), profile; `(client)/booking.tsx` (reserva + depósito).
+- `(client)/(tabs)`: index (inicio), catalog (catálogo tipo tienda: filtros Manos/Pies y técnica), appointments (Próximas / Historial, con "Pagar anticipo"), profile.
+- Flujo de carrito (fase 3, rama `feature/carrito`): `(client)/service/[id]` (personalizar y agregar) → `cart` (máx. 3 servicios) → `schedule` (día y hora de inicio calculadas por la API) → `payment/[id]` (cuenta regresiva hasta `paymentDeadline`, copiar cuentas, subir comprobante) → `booking-success/[id]`. El carrito vive en memoria (`src/features/cart/CartContext.tsx`, `CartProvider` en `(client)/_layout`). `(client)/booking.tsx` es el flujo anterior de un servicio por turno: se conserva, pero el catálogo ya no enlaza ahí.
+- `src/api/client.ts`: un 401 de `/auth/login` (`INVALID_CREDENTIALS`) se muestra como "Correo o contraseña incorrectos"; las rutas `/auth/*` no intentan renovar la sesión.
 - `(manicurist)/(tabs)`: index (agenda), clients, manage-catalog y reports (estas dos solo visibles a ADMIN vía `href: isAdmin ? undefined : null`).
 
 Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviado en el body para móvil.
@@ -167,7 +169,7 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
 - "Mis citas" y el acceso por sesión asocian citas antiguas sin `clientId` por correo o teléfono. El correo no se verifica al registrarse: quien registre el correo de una invitada vería sus citas. Viene de M4; revisar si se agrega verificación de correo.
 - Comprobantes huérfanos: si falla el borrado de compensación, solo queda un log (`[vouchers] no se pudo borrar…`); no hay limpieza periódica.
 - **Numeración de módulos:** en `AGENTS.md` el Módulo 5 es "Inventario por recetario y finanzas" y el 6 "Panel administrativo web"; aquí se usa la numeración del plan actual (5 = BD + comprobantes + resumen, 6 = visual + APK).
-- `apps/mobile/` todavía **no está en git** (untracked).
+- `apps/mobile/` ya está en git (antes figuraba aquí como untracked).
 - Estado de las pruebas tras P7 (2026-12-02): `npm test` da 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
 - `npm run lint` (tras P7): limpio. En P7 se borró la variable `holder` sin usar de `voucherOcr.ts` (era el único error). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - `npx expo lint` en mobile (2026-12-03): 42 problemas que ya existían (12 errores, 30 advertencias). Los 3 `import/namespace` de `appointmentNotifications.ts` desaparecieron al cargar `expo-notifications` bajo demanda.

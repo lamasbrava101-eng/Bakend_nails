@@ -2,6 +2,8 @@ import { apiGet, apiPost, apiPut } from '@/api/client';
 import type {
   CatalogEffect,
   CatalogService,
+  CartItemInput,
+  CartQuoteResult,
   NailLength,
   QuoteResult,
   ServiceCategory,
@@ -67,6 +69,11 @@ export async function getLengths(): Promise<NailLength[]> {
 
 export async function quote(payload: QuotePayload): Promise<QuoteResult> {
   return apiPost<QuoteResult>('/quote', payload);
+}
+
+/** Cotiza un carrito de 1 a 3 servicios (precio total y rango de duración). */
+export async function quoteCart(items: CartItemInput[]): Promise<CartQuoteResult> {
+  return apiPost<CartQuoteResult>('/quote', { items });
 }
 
 export async function createService(payload: CreateServicePayload): Promise<CatalogService> {
