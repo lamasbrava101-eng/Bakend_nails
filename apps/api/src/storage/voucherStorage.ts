@@ -11,7 +11,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { env, voucherEnv } from '../config/env.js';
+import { designEnv, env, voucherEnv } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 
 export interface VoucherStorage {
@@ -23,9 +23,9 @@ export interface VoucherStorage {
   remove(objectPaths: string[]): Promise<void>;
 }
 
-function storageUnavailable(): AppError {
+function storageUnavailable(what = 'el comprobante'): AppError {
   // Sin datos de la clienta ni detalles del proveedor en la respuesta (RN-15)
-  return new AppError('STORAGE_UNAVAILABLE', 503, 'No se pudo guardar el comprobante. Intenta de nuevo en unos minutos.');
+  return new AppError('STORAGE_UNAVAILABLE', 503, `No se pudo guardar ${what}. Intenta de nuevo en unos minutos.`);
 }
 
 export class SupabaseVoucherStorage implements VoucherStorage {
@@ -37,6 +37,8 @@ export class SupabaseVoucherStorage implements VoucherStorage {
     serviceRoleKey: string,
     private readonly bucket: string,
     fetchImpl?: typeof fetch,
+    /** Para mensajes de error: "el comprobante" o "la foto". */
+    private readonly what = 'el comprobante',
   ) {
     this.client = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -50,8 +52,8 @@ export class SupabaseVoucherStorage implements VoucherStorage {
       .upload(objectPath, bytes, { contentType, upsert: false, cacheControl: '0' });
     if (error) {
       // eslint-disable-next-line no-console
-      console.error('[vouchers] fallo al subir a Storage:', error.message);
-      throw storageUnavailable();
+      console.error(`[storage:${this.bucket}] fallo al subir:`, error.message);
+      throw storageUnavailable(this.what);
     }
   }
 
@@ -61,7 +63,7 @@ export class SupabaseVoucherStorage implements VoucherStorage {
     const { data, error } = await this.client.storage.from(this.bucket).createSignedUrls(objectPaths, ttlSec);
     if (error || !data) {
       // eslint-disable-next-line no-console
-      console.error('[vouchers] fallo al firmar URL:', error?.message ?? 'sin datos');
+      console.error(`[storage:${this.bucket}] fallo al firmar URL:`, error?.message ?? 'sin datos');
       return out;
     }
     for (const item of data) {
@@ -164,4 +166,31 @@ export function getVoucherStorage(): VoucherStorage {
 /** Solo para pruebas: reemplaza el almacenamiento (por ejemplo, uno que falla a propósito). */
 export function setVoucherStorage(storage: VoucherStorage | null): void {
   instance = storage;
+}
+
+// ───────── Fotos del diseño por servicio (fase 4.5): bucket privado aparte, mismas reglas ─────────
+
+let designInstance: VoucherStorage | null = null;
+
+export function createDesignStorageFromEnv(): VoucherStorage {
+  if (voucherEnv.driver === 'supabase') {
+    if (!voucherEnv.supabaseUrl || !voucherEnv.supabaseServiceRoleKey) {
+      throw new Error('VOUCHER_STORAGE=supabase requiere SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY');
+    }
+    return new SupabaseVoucherStorage(voucherEnv.supabaseUrl, voucherEnv.supabaseServiceRoleKey, designEnv.bucket, undefined, 'la foto');
+  }
+  if (env.nodeEnv === 'production') {
+    throw new Error('En producción las fotos del diseño requieren Supabase Storage (SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY).');
+  }
+  return new LocalVoucherStorage(voucherEnv.localDir ? path.join(voucherEnv.localDir, 'designs') : null);
+}
+
+export function getDesignStorage(): VoucherStorage {
+  designInstance ??= createDesignStorageFromEnv();
+  return designInstance;
+}
+
+/** Solo para pruebas. */
+export function setDesignStorage(storage: VoucherStorage | null): void {
+  designInstance = storage;
 }

@@ -12,12 +12,14 @@
 import { getPrisma } from '../db/prisma.js';
 import { iso, isoOrNull, isOverlapViolation, isUuid, isWriteConflict, num } from '../db/mappers.js';
 import { AppError } from '../utils/errors.js';
-import type { Prisma, Appointment, AppointmentItem, AppointmentLog } from '../generated/prisma/client.js';
+import type { Prisma, Appointment, AppointmentDesignPhoto, AppointmentItem, AppointmentLog } from '../generated/prisma/client.js';
 import type {
+  AppointmentDesignPhotoRecord,
   AppointmentItemRecord,
   AppointmentLogRecord,
   AppointmentRecord,
   AppointmentStatus,
+  StoredAppointmentItemRecord,
 } from '../types/index.js';
 
 export const ACTIVE_STATUSES: AppointmentStatus[] = ['PENDING_PAYMENT', 'CONFIRMED'];
@@ -26,12 +28,25 @@ export const ACTIVE_STATUSES: AppointmentStatus[] = ['PENDING_PAYMENT', 'CONFIRM
 const CREATE_MAX_ATTEMPTS = 4;
 
 /** Toda lectura de citas trae sus servicios (carrito), en el orden en que se reservaron. */
-const WITH_ITEMS = { items: { orderBy: { sortOrder: 'asc' } } } as const;
+const WITH_ITEMS = {
+  items: {
+    orderBy: { sortOrder: 'asc' },
+    include: { designPhotos: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } },
+  },
+} satisfies Prisma.AppointmentInclude;
 
-type AppointmentRow = Appointment & { items?: AppointmentItem[] };
+type ItemRow = AppointmentItem & { designPhotos?: AppointmentDesignPhoto[] };
+type AppointmentRow = Appointment & { items?: ItemRow[] };
 
-function itemRecord(i: AppointmentItem): AppointmentItemRecord {
+function photoRecord(p: AppointmentDesignPhoto): AppointmentDesignPhotoRecord {
+  return { id: p.id, storagePath: p.storagePath, createdAt: iso(p.createdAt) };
+}
+
+function itemRecord(i: ItemRow): StoredAppointmentItemRecord {
   return {
+    id: i.id,
+    designNote: i.designNote,
+    designPhotos: (i.designPhotos ?? []).map(photoRecord),
     serviceId: i.serviceId,
     serviceName: i.serviceName,
     area: i.area,
@@ -45,8 +60,11 @@ function itemRecord(i: AppointmentItem): AppointmentItemRecord {
 }
 
 /** Cita anterior al carrito (sin filas en appointment_items): un Ã­tem armado con sus columnas. */
-function legacyItem(a: Appointment): AppointmentItemRecord {
+function legacyItem(a: Appointment): StoredAppointmentItemRecord {
   return {
+    id: null,
+    designNote: null,
+    designPhotos: [],
     serviceId: a.serviceId,
     serviceName: a.serviceName,
     area: 'HANDS',
@@ -339,6 +357,64 @@ export const appointmentRepo = {
       depositSum: r._sum.depositAmount,
       priceSum: r._sum.priceTotal,
     }));
+  },
+
+  // ───────── Fotos del diseño y nota por servicio (fase 4.5) ─────────
+
+  /**
+   * Agrega una foto al servicio, dentro de una transacción que bloquea la fila del servicio (FOR UPDATE):
+   * dos subidas simultáneas se ponen en fila y nunca pasan de `max`. Vuelve a comprobar que la cita siga
+   * editable (activa y sin empezar), porque la subida al Storage pudo tardar.
+   */
+  async addDesignPhoto(
+    appointmentId: string,
+    itemId: string,
+    storagePath: string,
+    max: number,
+    now: Date,
+  ): Promise<{ result: 'ok'; photo: AppointmentDesignPhotoRecord } | { result: 'missing' | 'full' | 'closed' }> {
+    if (!isUuid(appointmentId) || !isUuid(itemId)) return { result: 'missing' };
+    return getPrisma().$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id::text AS id FROM appointment_items
+         WHERE id = ${itemId}::uuid AND appointment_id = ${appointmentId}::uuid
+         FOR UPDATE`;
+      if (locked.length === 0) return { result: 'missing' as const };
+      const appt = await tx.appointment.findFirst({ where: { id: appointmentId, deletedAt: null }, select: { status: true, startAt: true } });
+      if (!appt) return { result: 'missing' as const };
+      if (!ACTIVE_STATUSES.includes(appt.status) || appt.startAt <= now) return { result: 'closed' as const };
+      const existing = await tx.appointmentDesignPhoto.findMany({ where: { appointmentItemId: itemId }, select: { sortOrder: true } });
+      if (existing.length >= max) return { result: 'full' as const };
+      const sortOrder = existing.reduce((m, p) => Math.max(m, p.sortOrder + 1), 0);
+      const photo = await tx.appointmentDesignPhoto.create({
+        data: { appointmentId, appointmentItemId: itemId, storagePath, sortOrder },
+      });
+      return { result: 'ok' as const, photo: photoRecord(photo) };
+    });
+  },
+
+  /** Borra la foto (solo si es de ese servicio y esa cita). Devuelve la ruta en Storage para borrar el archivo. */
+  async deleteDesignPhoto(appointmentId: string, itemId: string, photoId: string): Promise<string | null> {
+    if (!isUuid(appointmentId) || !isUuid(itemId) || !isUuid(photoId)) return null;
+    return getPrisma().$transaction(async (tx) => {
+      const photo = await tx.appointmentDesignPhoto.findFirst({
+        where: { id: photoId, appointmentItemId: itemId, appointmentId },
+        select: { storagePath: true },
+      });
+      if (!photo) return null;
+      const { count } = await tx.appointmentDesignPhoto.deleteMany({ where: { id: photoId } });
+      return count === 1 ? photo.storagePath : null;
+    });
+  },
+
+  /** Guarda la nota del servicio. false si el servicio no es de esa cita. */
+  async setDesignNote(appointmentId: string, itemId: string, note: string | null): Promise<boolean> {
+    if (!isUuid(appointmentId) || !isUuid(itemId)) return false;
+    const { count } = await getPrisma().appointmentItem.updateMany({
+      where: { id: itemId, appointmentId },
+      data: { designNote: note },
+    });
+    return count === 1;
   },
 
   async logs(id: string): Promise<AppointmentLogRecord[]> {

@@ -17,6 +17,9 @@ export interface CartItem {
   price: number;
   durationMinMin: number;
   durationMaxMin: number;
+  /** Fase 4.5: fotos del diseño ya comprimidas (archivos locales) y nota para la manicurista. Se suben al crear la cita. */
+  designPhotos: { key: string; uri: string }[];
+  designNote: string;
 }
 
 export type AddResult = 'added' | 'updated' | 'full';

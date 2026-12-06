@@ -11,6 +11,7 @@ import { createCartAppointment, getStartTimes, getStudioConfig } from '@/feature
 import type { AvailabilityStart } from '@/features/booking/types';
 import { toCartPayload, useCart } from '@/features/cart/CartContext';
 import { useCartQuote } from '@/features/cart/useCartQuote';
+import { designTasksFor, useDesignUploads } from '@/features/design/DesignUploadContext';
 import { Chip, Row, endRange, formatRange, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { env } from '@/config/env';
@@ -28,6 +29,7 @@ function groupOf(start: string): 'Mañana' | 'Tarde' | 'Noche' {
 
 export default function ScheduleScreen() {
   const cart = useCart();
+  const designUploads = useDesignUploads();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const quote = useCartQuote();
@@ -101,6 +103,8 @@ export default function ScheduleScreen() {
         startAt: selected.startAt,
         items: toCartPayload(cart.items),
       });
+      // Fase 4.5: fotos y nota de cada servicio, a su ítem de la cita, en segundo plano (no frenan el pago)
+      designUploads.start(appt.id, designTasksFor(appt, cart.items));
       cart.clear();
       void queryClient.invalidateQueries({ queryKey: ['my-appointments'] });
       router.replace({ pathname: '/(client)/payment/[id]', params: { id: appt.id } } as never);

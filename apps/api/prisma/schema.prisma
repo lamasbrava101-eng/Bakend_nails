@@ -255,6 +255,7 @@ model Appointment {
 
   logs  AppointmentLog[]
   items AppointmentItem[]
+  designPhotos AppointmentDesignPhoto[]
 
   @@index([status, startAt])
   @@index([status, paymentDeadline])
@@ -281,11 +282,31 @@ model AppointmentItem {
   durationMinMin Int             @map("duration_min_min")
   durationMaxMin Int             @map("duration_max_min")
   sortOrder      Int             @default(0) @map("sort_order")
+  /// Nota de la clienta para su manicurista (fase 4.5). Máximo 300 caracteres (CHECK en la migración).
+  designNote     String?         @map("design_note")
+  designPhotos   AppointmentDesignPhoto[]
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@unique([appointmentId, serviceId])
   @@index([appointmentId, sortOrder])
   @@map("appointment_items")
+}
+
+/// Fotos del diseño que quiere la clienta, por servicio de la cita (fase 4.5). Máximo 3 por servicio (lo controla la API).
+/// El archivo vive en el bucket privado "designs" de Supabase Storage: aquí solo la ruta; la API entrega URL firmadas.
+model AppointmentDesignPhoto {
+  id                String          @id @default(uuid()) @db.Uuid
+  appointmentId     String          @map("appointment_id") @db.Uuid
+  appointment       Appointment     @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentItemId String          @map("appointment_item_id") @db.Uuid
+  appointmentItem   AppointmentItem @relation(fields: [appointmentItemId], references: [id], onDelete: Cascade)
+  storagePath       String          @map("storage_path")
+  sortOrder         Int             @default(0) @map("sort_order")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([appointmentItemId, sortOrder])
+  @@index([appointmentId])
+  @@map("appointment_design_photos")
 }
 
 model AppointmentLog {

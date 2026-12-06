@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/errors.js';
 import { appointmentService } from '../services/appointment.service.js';
 import { studioConfigRepo } from '../repositories/studioConfig.repo.js';
-import { getVoucherStorage } from '../storage/voucherStorage.js';
+import { getDesignStorage, getVoucherStorage } from '../storage/voucherStorage.js';
 import { voucherEnv } from '../config/env.js';
 import { APPOINTMENT_TOKEN_HEADER } from '../utils/appointmentToken.js';
 import type { AppointmentViewer } from '../services/appointment.service.js';
@@ -72,18 +72,26 @@ function withSalonLocation<T extends AppointmentRecord>(appt: T, loc: SalonLocat
  * Forma pública de una cita (contrato /api/v1):
  *  - `voucherUrl`: URL firmada de corta duración (P5) o null. La ruta interna `voucherPath` nunca sale.
  *  - `salonLocation`: solo CONFIRMED/COMPLETED o staff.
+ *  - `items[].designPhotos`: { id, url, createdAt } con URL firmada (fase 4.5); la ruta interna nunca sale.
  * Todas las respuestas de este controlador pasan por aquí; las listas se firman en un solo pedido.
  */
 async function presentAll<T extends AppointmentRecord>(appts: T[], opts?: { forceReveal?: boolean }) {
   const paths = [...new Set(appts.map((a) => a.voucherPath).filter((p): p is string => Boolean(p)))];
-  const [loc, urls] = await Promise.all([
+  const designPaths = [...new Set(appts.flatMap((a) => a.items.flatMap((i) => i.designPhotos.map((p) => p.storagePath))))];
+  const none = Promise.resolve(new Map<string, string | null>());
+  const [loc, urls, designUrls] = await Promise.all([
     loadSalonLocation(),
-    paths.length ? getVoucherStorage().signedUrls(paths, voucherEnv.signedUrlTtlSec) : Promise.resolve(new Map<string, string | null>()),
+    paths.length ? getVoucherStorage().signedUrls(paths, voucherEnv.signedUrlTtlSec) : none,
+    designPaths.length ? getDesignStorage().signedUrls(designPaths, voucherEnv.signedUrlTtlSec) : none,
   ]);
   return appts.map((a) => {
     const { voucherPath, ...rest } = a;
     const voucherUrl = voucherPath ? urls.get(voucherPath) ?? null : null;
-    return withSalonLocation({ ...rest, voucherUrl }, loc, opts);
+    const items = a.items.map((i) => ({
+      ...i,
+      designPhotos: i.designPhotos.map((p) => ({ id: p.id, url: designUrls.get(p.storagePath) ?? null, createdAt: p.createdAt })),
+    }));
+    return withSalonLocation({ ...rest, items, voucherUrl }, loc, opts);
   });
 }
 
@@ -237,6 +245,35 @@ export const appointmentController = {
       const userId = req.user?.id;
       if (!userId) throw new AppError('UNAUTHORIZED', 401, 'Authentication required');
       const appt = await appointmentService.cancelForClient(userId, req.params.id, req.body?.reason);
+      res.status(200).json({ data: await presentOne(appt) });
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  // ───────── Fase 4.5: diseño por servicio (solo la dueña con sesión) ─────────
+
+  async addDesignPhoto(req: Request, res: Response, next: NextFunction) {
+    try {
+      const appt = await appointmentService.addDesignPhoto(req.params.id, req.params.itemId, res.locals.photo as Buffer, req.user!.id);
+      res.status(201).json({ data: await presentOne(appt) });
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  async deleteDesignPhoto(req: Request, res: Response, next: NextFunction) {
+    try {
+      const appt = await appointmentService.deleteDesignPhoto(req.params.id, req.params.itemId, req.params.photoId, req.user!.id);
+      res.status(200).json({ data: await presentOne(appt) });
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  async setDesignNote(req: Request, res: Response, next: NextFunction) {
+    try {
+      const appt = await appointmentService.setDesignNote(req.params.id, req.params.itemId, req.body.designNote, req.user!.id);
       res.status(200).json({ data: await presentOne(appt) });
     } catch (e) {
       next(e);

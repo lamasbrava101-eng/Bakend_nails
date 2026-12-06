@@ -5,7 +5,18 @@ export type AppointmentStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 
+/** Foto del diseño (fase 4.5): URL firmada de corta duración (null si no se pudo firmar). */
+export interface DesignPhotoRecord {
+  id: string;
+  url: string | null;
+  createdAt: string;
+}
+
 export interface AppointmentItemRecord {
+  /** null en citas anteriores al carrito (no admiten fotos). APIs viejas no lo envían. */
+  id?: string | null;
+  designNote?: string | null;
+  designPhotos?: DesignPhotoRecord[];
   serviceId: string;
   serviceName: string;
   area: 'HANDS' | 'FEET';

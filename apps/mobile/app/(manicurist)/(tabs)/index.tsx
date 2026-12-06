@@ -11,6 +11,7 @@ import { approveAppointment, completeAppointmentWork, getStaffAppointments, getS
 import type { AppointmentRecord } from '@/features/booking/types';
 import { getEffects, getLengths } from '@/features/catalog/api';
 import { DayTimeline } from '@/features/agenda/DayTimeline';
+import { DesignReadOnly, designPhotoCount } from '@/features/design/DesignItemSection';
 import { apptDurations, apptServices, buildTimeline } from '@/features/agenda/timeline';
 import { AREA_LABELS } from '@/features/catalog/types';
 import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
@@ -294,6 +295,9 @@ export default function AgendaScreen() {
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.clientName}>{appt.clientName || 'Clienta'}</Text>
             <Text style={styles.clientMeta}>{appt.clientPhone || '-'} · {appt.clientEmail || '-'}</Text>
+            {designPhotoCount(appt) > 0 && (
+              <Text style={styles.designBadge}>📸 {designPhotoCount(appt)} {designPhotoCount(appt) === 1 ? 'foto' : 'fotos'} de diseño</Text>
+            )}
           </View>
           <View style={[styles.statusBadge, { backgroundColor: sc.bg, borderColor: sc.border }]}>
             <Text style={[styles.statusBadgeText, { color: sc.text }]}>{statusLabel(appt.status)}</Text>
@@ -308,18 +312,21 @@ export default function AgendaScreen() {
           <Info label="Reservado hasta" value={timeOf(appt.endAt)} />
           {hasItems ? (
             appt.items!.map((item, idx) => (
-              <Info
-                key={`${item.serviceId}-${idx}`}
-                label={`· ${item.serviceName} (${AREA_LABELS[item.area] ?? item.area})`}
-                value={[
-                  item.length ? lengthLabelMap.get(item.length) || item.length : null,
-                  ...(item.effectIds || []).map((id) => effectNameMap.get(id)).filter(Boolean),
-                  item.includeRemoval ? 'con retiro' : null,
-                  formatMoney(item.price),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
+              <View key={`${item.serviceId}-${idx}`}>
+                <Info
+                  label={`· ${item.serviceName} (${AREA_LABELS[item.area] ?? item.area})`}
+                  value={[
+                    item.length ? lengthLabelMap.get(item.length) || item.length : null,
+                    ...(item.effectIds || []).map((id) => effectNameMap.get(id)).filter(Boolean),
+                    item.includeRemoval ? 'con retiro' : null,
+                    formatMoney(item.price),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+                {/* Fase 4.5: diseño de la clienta para ESTE servicio (toca una foto para verla en grande) */}
+                <DesignReadOnly item={item} size={56} />
+              </View>
             ))
           ) : (
             <>
@@ -662,6 +669,12 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.xs,
     color: colors.textMuted,
+  },
+  designBadge: {
+    fontFamily: typography.fontFamily.sansBold,
+    fontSize: typography.size.xs,
+    color: colors.gold,
+    marginTop: 2,
   },
   statusBadge: {
     paddingHorizontal: 10,

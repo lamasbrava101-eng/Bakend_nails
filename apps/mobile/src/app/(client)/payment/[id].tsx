@@ -11,6 +11,7 @@ import type { AppointmentRecord, BankAccountRecord, StudioConfigRecord } from '@
 import { Row, endRange, toStudio, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
+import { DesignUploadBanner } from '@/features/design/DesignUploadContext';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 
 const LEGACY_WINDOW_MS = 15 * 60_000;
@@ -170,6 +171,8 @@ export default function PaymentScreen() {
           </Text>
           <Text style={ui.helper}>Tu horario está apartado hasta entonces.</Text>
         </View>
+
+        <DesignUploadBanner appointmentId={appt.id} />
 
         <View style={[ui.card, { marginBottom: spacing.md }]}>
           <Text style={ui.cardTitle}>{appt.serviceName}</Text>

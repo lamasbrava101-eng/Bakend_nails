@@ -12,6 +12,7 @@ import { useCartQuote } from '@/features/cart/useCartQuote';
 import { Row, formatRange, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
+import { DesignPhotoStrip } from '@/features/design/DesignPhotoStrip';
 import { colors, radius, spacing } from '@/theme/theme';
 
 export default function CartScreen() {
@@ -71,6 +72,10 @@ export default function CartScreen() {
                   )}
                   <Text style={ui.helper}>{formatRange(item.durationMinMin, item.durationMaxMin)}</Text>
                   <Text style={ui.price}>{formatMoney(quoted?.price ?? item.price)}</Text>
+                  {item.designPhotos.length > 0 && (
+                    <DesignPhotoStrip photos={item.designPhotos} size={48} title={item.serviceName} />
+                  )}
+                  {!!item.designNote && <Text style={ui.helper}>📝 {item.designNote}</Text>}
                   <View style={styles.actions}>
                     <Pressable
                       onPress={() =>

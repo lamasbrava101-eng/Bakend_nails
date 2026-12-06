@@ -9,7 +9,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { getPrisma } from '../src/db/prisma.js';
 import { seedAll } from '../src/db/seed.js';
-import { LocalVoucherStorage, setVoucherStorage } from '../src/storage/voucherStorage.js';
+import { LocalVoucherStorage, setDesignStorage, setVoucherStorage } from '../src/storage/voucherStorage.js';
 import { toStudyDate } from '../src/utils/time.js';
 
 export const app = createApp();
@@ -52,6 +52,7 @@ export async function resetData(): Promise<void> {
   await seedAll();
   // Comprobantes en memoria, vacíos en cada prueba (nunca Supabase real)
   setVoucherStorage(new LocalVoucherStorage());
+  setDesignStorage(new LocalVoucherStorage());
 }
 
 export function bearer(token: string): Record<string, string> {

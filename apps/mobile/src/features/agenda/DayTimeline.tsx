@@ -4,6 +4,7 @@ import type { AppointmentStatus } from '@/features/booking/types';
 import { formatDuration } from '@/lib/format';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 import { apptServices, type TimelineLayout } from './timeline';
+import { designPhotoCount } from '@/features/design/DesignItemSection';
 
 /** Alto en píxeles de cada minuto: 1 h = 72 px. */
 const PX_PER_MIN = 1.2;
@@ -82,6 +83,7 @@ export function DayTimeline({
               >
                 <Text style={[styles.blockTitle, { color: c.text }]} numberOfLines={1}>
                   {b.start.toFormat('HH:mm')} · {b.appt.clientName || 'Clienta'}
+                  {designPhotoCount(b.appt) > 0 ? ` · 📸 ${designPhotoCount(b.appt)}` : ''}
                 </Text>
                 {serviceH >= 40 && (
                   <Text style={[styles.blockText, { color: c.text }]} numberOfLines={1}>

@@ -11,6 +11,9 @@ import { MAX_CART_ITEMS, useCart, type CartItem } from '@/features/cart/CartCont
 import { Chip, Row, formatRange, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
+import { Input } from '@/components/ui/Input';
+import { DesignPhotoStrip } from '@/features/design/DesignPhotoStrip';
+import { DESIGN_NOTE_MAX, MAX_DESIGN_PHOTOS, pickDesignPhotos } from '@/features/design/photos';
 import { colors, radius, spacing } from '@/theme/theme';
 
 export default function ServiceDetailScreen() {
@@ -31,6 +34,20 @@ export default function ServiceDetailScreen() {
   const [pickedLength, setLength] = useState<NailLengthCode | undefined>(existing?.length);
   const [effectIds, setEffectIds] = useState<string[]>(existing?.effectIds ?? []);
   const [includeRemoval, setIncludeRemoval] = useState(existing?.includeRemoval ?? false);
+  const [designPhotos, setDesignPhotos] = useState(existing?.designPhotos ?? []);
+  const [designNote, setDesignNote] = useState(existing?.designNote ?? '');
+  const [preparing, setPreparing] = useState(false);
+
+  const addDesign = async (source: 'library' | 'camera') => {
+    setPreparing(true);
+    try {
+      const uris = await pickDesignPhotos(source, MAX_DESIGN_PHOTOS - designPhotos.length);
+      const stamp = Date.now();
+      setDesignPhotos((prev) => [...prev, ...uris.map((uri, i) => ({ key: `${stamp}-${i}`, uri }))].slice(0, MAX_DESIGN_PHOTOS));
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   // Manos: largo por defecto M (o el primero activo) mientras no elija otro.
   const length = pickedLength ?? lengths.find((l) => l.code === 'M')?.code ?? lengths[0]?.code;
@@ -62,6 +79,8 @@ export default function ServiceDetailScreen() {
       price: quoted.price,
       durationMinMin: quoted.durationMinMin,
       durationMaxMin: quoted.durationMaxMin,
+      designPhotos,
+      designNote: designNote.trim(),
     };
     const result = cart.add(entry);
     if (result === 'full') {
@@ -172,6 +191,31 @@ export default function ServiceDetailScreen() {
               onPress={() => setIncludeRemoval(true)}
             />
           </View>
+        </View>
+
+        <View style={[ui.card, { marginBottom: spacing.md }]}>
+          <Text style={ui.cardTitle}>📸 Tu diseño (opcional)</Text>
+          <Text style={ui.helper}>
+            Sube hasta {MAX_DESIGN_PHOTOS} fotos del diseño que quieres para este servicio. Tu manicurista las verá antes de tu cita.
+          </Text>
+          <DesignPhotoStrip
+            photos={designPhotos}
+            onAdd={(source) => void addDesign(source)}
+            onRemove={(key) => setDesignPhotos((prev) => prev.filter((p) => p.key !== key))}
+            adding={preparing}
+            title={service.name}
+          />
+          <Input
+            label="Notas para tu manicurista"
+            value={designNote}
+            onChangeText={setDesignNote}
+            maxLength={DESIGN_NOTE_MAX}
+            multiline
+            placeholder="Ej. francesa nude con puntas blancas, sin piedras"
+          />
+          <Text style={[ui.helper, { textAlign: 'right' }]}>
+            {designNote.length}/{DESIGN_NOTE_MAX}
+          </Text>
         </View>
 
         <View style={[ui.card, ui.cardAccent, { marginBottom: spacing.xl }]}>

@@ -9,6 +9,7 @@ import { AREA_LABELS } from '@/features/catalog/types';
 import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLocationCard';
 import { Row, endRange, toStudio, ui } from '@/features/cart/ui';
 import { formatMoney } from '@/lib/format';
+import { DesignUploadBanner } from '@/features/design/DesignUploadContext';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 
 export default function BookingSuccessScreen() {
@@ -74,6 +75,8 @@ export default function BookingSuccessScreen() {
         <Row label="Anticipo enviado" value={`− ${formatMoney(deposit)}`} />
         <Row label="Saldo a pagar en el salón" value={formatMoney(Math.max(0, appt.priceTotal - deposit))} strong accent />
       </View>
+
+      <DesignUploadBanner appointmentId={appt.id} />
 
       {hasSalonLocation(loc) ? <SalonLocationCard loc={loc} /> : null}
 

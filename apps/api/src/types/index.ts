@@ -111,6 +111,20 @@ export interface AppointmentItemRecord {
   durationMaxMin: number;
 }
 
+/** Foto del diseño (fase 4.5). Interna: la capa HTTP cambia storagePath por una URL firmada. */
+export interface AppointmentDesignPhotoRecord {
+  id: string;
+  storagePath: string;
+  createdAt: string;
+}
+
+/** Servicio guardado en una cita: id (null en citas anteriores al carrito), nota y fotos del diseño. */
+export interface StoredAppointmentItemRecord extends AppointmentItemRecord {
+  id: string | null;
+  designNote: string | null;
+  designPhotos: AppointmentDesignPhotoRecord[];
+}
+
 export interface AppointmentRecord {
   id: string;
   clientId?: string | null;
@@ -131,7 +145,7 @@ export interface AppointmentRecord {
   /** Límite para subir el comprobante (null en citas anteriores al carrito). */
   paymentDeadline: string | null;
   /** Servicios de la cita; en citas viejas, uno armado con sus columnas. */
-  items: AppointmentItemRecord[];
+  items: StoredAppointmentItemRecord[];
   priceTotal: number;
   status: AppointmentStatus;
   /** En respuestas: URL firmada de corta duración (P5). Nunca se guarda en la BD. */

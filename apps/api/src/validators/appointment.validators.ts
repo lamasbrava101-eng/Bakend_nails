@@ -37,6 +37,13 @@ export const voucherSchema = z
     message: 'voucherUrl or voucherData is required',
   });
 
+/** Nota del diseño para la manicurista (fase 4.5): hasta 300 caracteres; vacía o null la borra. */
+export const designNoteSchema = z
+  .object({
+    designNote: z.string().trim().max(300, 'La nota admite hasta 300 caracteres.').nullable(),
+  })
+  .strict();
+
 export const cancelAppointmentSchema = z
   .object({
     reason: z.string().min(1).optional(),

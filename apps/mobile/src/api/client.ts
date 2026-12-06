@@ -43,7 +43,7 @@ async function fetchWithTimeout(url: string, init: RequestInit | undefined, time
 
 function timeoutFor(path: string, init?: RequestInit): number {
   const method = (init?.method ?? 'GET').toUpperCase();
-  const slow = method === 'POST' && (/^\/appointments\/?$/.test(path) || /\/voucher\/?$/.test(path));
+  const slow = method === 'POST' && (/^\/appointments\/?$/.test(path) || /\/voucher\/?$/.test(path) || /\/design-photos\/?$/.test(path));
   return slow ? SLOW_REQUEST_TIMEOUT_MS : API_TIMEOUT_MS;
 }
 

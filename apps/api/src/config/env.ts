@@ -52,3 +52,17 @@ export const voucherEnv = {
   maxBytes: clampInt(process.env.VOUCHER_MAX_BYTES, 5 * 1024 * 1024, 1024, 8 * 1024 * 1024),
   localDir: process.env.VOUCHER_LOCAL_DIR ?? '',
 };
+
+/**
+ * Fotos del diseño por servicio (fase 4.5): mismo proveedor, claves y vida de URL firmadas que los comprobantes,
+ * en otro bucket privado. En local (VOUCHER_LOCAL_DIR) van a la subcarpeta "designs".
+ */
+export const designEnv = {
+  bucket: process.env.SUPABASE_DESIGN_BUCKET ?? 'designs',
+  /** Máximo de fotos por servicio de una cita. */
+  maxPerItem: 3,
+  /** Tamaño máximo de cada foto. */
+  maxBytes: 5 * 1024 * 1024,
+  /** Largo máximo de la nota para la manicurista. */
+  noteMaxChars: 300,
+};

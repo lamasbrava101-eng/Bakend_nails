@@ -1,0 +1,161 @@
+import React, { useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { ApiError } from '@/api/client';
+import type { AppointmentItemRecord, AppointmentRecord } from '@/features/booking/types';
+import { colors, radius, spacing, typography } from '@/theme/theme';
+import { deleteDesignPhoto, saveDesignNote, uploadDesignPhoto } from './api';
+import { DesignPhotoStrip } from './DesignPhotoStrip';
+import { DESIGN_NOTE_MAX, MAX_DESIGN_PHOTOS, pickDesignPhotos } from './photos';
+
+/** La clienta puede cambiar sus diseños mientras la cita esté activa y no haya empezado (misma regla que la API). */
+export function canEditDesign(appt: AppointmentRecord): boolean {
+  if (appt.status !== 'PENDING_PAYMENT' && appt.status !== 'CONFIRMED') return false;
+  return new Date(appt.startAt).getTime() > Date.now();
+}
+
+/** Total de fotos del diseño en la cita (para el ícono 📸 de la agenda). */
+export function designPhotoCount(appt: AppointmentRecord): number {
+  return (appt.items ?? []).reduce((n, i) => n + (i.designPhotos?.length ?? 0), 0);
+}
+
+/** Solo lectura (manicurista, historial): miniaturas con visor y la nota, si hay. */
+export function DesignReadOnly({ item, size = 64 }: { item: AppointmentItemRecord; size?: number }) {
+  const photos = item.designPhotos ?? [];
+  if (photos.length === 0 && !item.designNote) return null;
+  return (
+    <View style={styles.readOnly}>
+      {photos.length > 0 && (
+        <DesignPhotoStrip photos={photos.map((p) => ({ key: p.id, uri: p.url }))} size={size} title={item.serviceName} />
+      )}
+      {!!item.designNote && <Text style={styles.note}>📝 {item.designNote}</Text>}
+    </View>
+  );
+}
+
+/**
+ * Mis citas → detalle: por servicio, ver, agregar o quitar fotos y editar la nota hasta antes de la cita.
+ * Cada cambio va directo a la API y `onUpdated` recibe la cita actualizada.
+ */
+export function DesignItemEditor({
+  appt,
+  item,
+  onUpdated,
+}: {
+  appt: AppointmentRecord;
+  item: AppointmentItemRecord;
+  onUpdated: (appt: AppointmentRecord) => void;
+}) {
+  const itemId = item.id as string;
+  const photos = item.designPhotos ?? [];
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [note, setNote] = useState(item.designNote ?? '');
+  const [savingNote, setSavingNote] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const noteChanged = note.trim() !== (item.designNote ?? '');
+
+  const fail = (e: unknown, fallback: string) => setError(e instanceof ApiError ? e.message : fallback);
+
+  const add = async (source: 'library' | 'camera') => {
+    setError(null);
+    setAdding(true);
+    try {
+      const uris = await pickDesignPhotos(source, MAX_DESIGN_PHOTOS - photos.length);
+      for (const uri of uris) onUpdated(await uploadDesignPhoto(appt.id, itemId, uri));
+    } catch (e) {
+      fail(e, 'No se pudo subir la foto. Inténtalo de nuevo.');
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const remove = (photoId: string) => {
+    Alert.alert('Quitar foto', '¿Quitar esta foto de tu diseño?', [
+      { text: 'Volver', style: 'cancel' },
+      {
+        text: 'Quitar',
+        style: 'destructive',
+        onPress: async () => {
+          setError(null);
+          setRemoving(photoId);
+          try {
+            onUpdated(await deleteDesignPhoto(appt.id, itemId, photoId));
+          } catch (e) {
+            fail(e, 'No se pudo quitar la foto.');
+          } finally {
+            setRemoving(null);
+          }
+        },
+      },
+    ]);
+  };
+
+  const submitNote = async () => {
+    setError(null);
+    setSavingNote(true);
+    try {
+      onUpdated(await saveDesignNote(appt.id, itemId, note));
+      setSaved(true);
+    } catch (e) {
+      fail(e, 'No se pudo guardar la nota.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  return (
+    <View style={styles.editor}>
+      <Text style={styles.title}>📸 Tu diseño (opcional)</Text>
+      <DesignPhotoStrip
+        photos={photos.map((p) => ({ key: p.id, uri: p.url, busy: removing === p.id }))}
+        onAdd={(source) => void add(source)}
+        onRemove={remove}
+        adding={adding}
+        size={64}
+        title={item.serviceName}
+      />
+      <Input
+        label="Notas para tu manicurista"
+        value={note}
+        onChangeText={(t) => {
+          setNote(t);
+          setSaved(false);
+        }}
+        maxLength={DESIGN_NOTE_MAX}
+        multiline
+        placeholder="Ej. francesa nude con puntas blancas"
+      />
+      <View style={styles.noteRow}>
+        <Text style={styles.helper}>
+          {note.length}/{DESIGN_NOTE_MAX}
+          {saved && !noteChanged ? ' · Nota guardada' : ''}
+        </Text>
+        {noteChanged && (
+          <Button title="Guardar nota" variant="secondary" onPress={() => void submitNote()} loading={savingNote} />
+        )}
+      </View>
+      {!!error && <Text style={styles.error}>{error}</Text>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  readOnly: { gap: 6, marginTop: 6 },
+  editor: {
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderGoldSoft,
+    backgroundColor: colors.pearl,
+  },
+  title: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
+  note: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textMuted },
+  error: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.dangerDark },
+});

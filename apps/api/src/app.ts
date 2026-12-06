@@ -19,9 +19,10 @@ import { requireRole } from './middleware/requireRole.js';
 import { validate } from './middleware/validate.js';
 import { quoteSchema } from './validators/catalog.validators.js';
 import { studioConfigSchema } from './validators/studioConfig.validators.js';
-import { completeAppointmentSchema, cancelAppointmentSchema } from './validators/appointment.validators.js';
+import { completeAppointmentSchema, cancelAppointmentSchema, designNoteSchema } from './validators/appointment.validators.js';
+import { singlePhotoUpload } from './middleware/photoUpload.js';
+import { designEnv, env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import { env } from './config/env.js';
 
 export function createApp() {
   const app = express();
@@ -69,6 +70,12 @@ export function createApp() {
   // Citas (clienta autenticada)
   api.get('/my-appointments', requireAuth, requireRole('CLIENT'), appointmentController.myList);
   api.post('/my-appointments/:id/cancel', requireAuth, requireRole('CLIENT'), validate(cancelAppointmentSchema), appointmentController.myCancel);
+
+  // Fase 4.5: fotos del diseño y nota por servicio de la cita (solo la dueña; el staff las ve en la agenda)
+  const designItem = '/appointments/:id/items/:itemId';
+  api.post(`${designItem}/design-photos`, requireAuth, requireRole('CLIENT'), singlePhotoUpload(designEnv.maxBytes), appointmentController.addDesignPhoto);
+  api.delete(`${designItem}/design-photos/:photoId`, requireAuth, requireRole('CLIENT'), appointmentController.deleteDesignPhoto);
+  api.patch(`${designItem}/design-note`, requireAuth, requireRole('CLIENT'), validate(designNoteSchema), appointmentController.setDesignNote);
 
   // Citas (operación staff): consulta y registro de trabajo realizado
   api.get('/appointments', requireAuth, requireRole('ADMIN', 'MANICURIST'), appointmentController.staffList);

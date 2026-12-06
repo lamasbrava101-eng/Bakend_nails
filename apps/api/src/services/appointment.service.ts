@@ -7,9 +7,10 @@ import { computeStarts, minutesToHhmm, openingForDate, weekdayOfDate, type Start
 import { localDayStartUtc, localTimeToUtc, toStudyDate } from '../utils/time.js';
 import { normalizePhoneE164 } from '../utils/phone.js';
 import { validateVoucherImage } from '../utils/voucherOcr.js';
-import { parseVoucherImage, type VoucherImage } from '../utils/voucherImage.js';
+import { parseDesignPhoto, parseVoucherImage, type VoucherImage } from '../utils/voucherImage.js';
 import { hashAppointmentToken, newAppointmentToken } from '../utils/appointmentToken.js';
-import { getVoucherStorage } from '../storage/voucherStorage.js';
+import { getDesignStorage, getVoucherStorage } from '../storage/voucherStorage.js';
+import { designEnv } from '../config/env.js';
 import { randomUUID } from 'node:crypto';
 import type {
   AppointmentItemRecord,
@@ -72,6 +73,33 @@ async function discardUploaded(objectPath: string): Promise<void> {
   } catch (e) {
     // eslint-disable-next-line no-console
     console.error('[vouchers] no se pudo borrar un comprobante huérfano:', e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * Fotos del diseño (fase 4.5): solo la dueña de la cita con sesión, mientras la cita esté activa
+ * (PENDING_PAYMENT o CONFIRMED) y no haya empezado. Otra persona -> 404 (como RN-01); cita cerrada -> 409.
+ */
+async function requireEditableItem(appointmentId: string, itemId: string, userId: string) {
+  await expirePendingAppointments();
+  const [appt, user] = await Promise.all([appointmentRepo.find(appointmentId), usersRepo.findById(userId)]);
+  if (!appt || !user || user.deletedAt || !isOwnedBy(appt, user)) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+  const item = appt.items.find((i) => i.id !== null && i.id === itemId);
+  if (!item) throw new AppError('NOT_FOUND', 404, 'Servicio no encontrado en esta cita.');
+  if (!ACTIVE_STATUSES.includes(appt.status) || new Date(appt.startAt).getTime() <= Date.now()) throw designLocked();
+  return { appt, item };
+}
+
+function designLocked(): AppError {
+  return new AppError('DESIGN_LOCKED', 409, 'Ya no se pueden cambiar los diseños de esta cita.');
+}
+
+async function discardDesign(objectPath: string): Promise<void> {
+  try {
+    await getDesignStorage().remove([objectPath]);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('[designs] no se pudo borrar una foto:', e instanceof Error ? e.message : e);
   }
 }
 
@@ -489,6 +517,52 @@ export const appointmentService = {
     if (!current) throw new AppError('NOT_FOUND', 404, 'Appointment not found');
     if (current.status === 'EXPIRED') throw new AppError('APPOINTMENT_EXPIRED', 409, 'Appointment expired');
     throw new AppError('INVALID_STATUS_TRANSITION', 409, 'Invalid status transition');
+  },
+
+  /** Fase 4.5: sube una foto del diseño a un servicio de la cita (máx. designEnv.maxPerItem). */
+  async addDesignPhoto(appointmentId: string, itemId: string, bytes: Buffer, userId: string): Promise<AppointmentRecord> {
+    const { item } = await requireEditableItem(appointmentId, itemId, userId);
+    const tooMany = () => new AppError('VALIDATION_ERROR', 422, `Máximo ${designEnv.maxPerItem} fotos por servicio.`);
+    if (item.designPhotos.length >= designEnv.maxPerItem) throw tooMany(); // aviso temprano; el tope real lo pone el repo
+    const photo = parseDesignPhoto(bytes, designEnv.maxBytes);
+
+    // Ruta sin datos personales: <idCita>/<idServicio>/<aleatorio>.<ext> dentro del bucket privado "designs"
+    const objectPath = `${appointmentId}/${itemId}/${randomUUID()}.${photo.ext}`;
+    await getDesignStorage().upload(objectPath, photo.bytes, photo.contentType);
+
+    let saved: Awaited<ReturnType<typeof appointmentRepo.addDesignPhoto>>;
+    try {
+      saved = await appointmentRepo.addDesignPhoto(appointmentId, itemId, objectPath, designEnv.maxPerItem, new Date());
+    } catch (e) {
+      await discardDesign(objectPath);
+      throw e;
+    }
+    if (saved.result !== 'ok') {
+      await discardDesign(objectPath); // compensación: la BD no lo guardó
+      if (saved.result === 'full') throw tooMany();
+      if (saved.result === 'closed') throw designLocked();
+      throw new AppError('NOT_FOUND', 404, 'Appointment not found');
+    }
+    return (await appointmentRepo.find(appointmentId)) as AppointmentRecord;
+  },
+
+  /** Fase 4.5: quita una foto del diseño; el archivo se borra del Storage. */
+  async deleteDesignPhoto(appointmentId: string, itemId: string, photoId: string, userId: string): Promise<AppointmentRecord> {
+    await requireEditableItem(appointmentId, itemId, userId);
+    const path = await appointmentRepo.deleteDesignPhoto(appointmentId, itemId, photoId);
+    if (!path) throw new AppError('NOT_FOUND', 404, 'Foto no encontrada.');
+    await discardDesign(path);
+    return (await appointmentRepo.find(appointmentId)) as AppointmentRecord;
+  },
+
+  /** Fase 4.5: nota para la manicurista en un servicio (vacía = sin nota). */
+  async setDesignNote(appointmentId: string, itemId: string, note: string | null, userId: string): Promise<AppointmentRecord> {
+    await requireEditableItem(appointmentId, itemId, userId);
+    const value = note && note.trim() ? note.trim() : null;
+    if (!(await appointmentRepo.setDesignNote(appointmentId, itemId, value))) {
+      throw new AppError('NOT_FOUND', 404, 'Servicio no encontrado en esta cita.');
+    }
+    return (await appointmentRepo.find(appointmentId)) as AppointmentRecord;
   },
 
   async adminList(filter?: { status?: AppointmentStatus; from?: string; to?: string }): Promise<AppointmentRecord[]> {

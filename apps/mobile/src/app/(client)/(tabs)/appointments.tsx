@@ -13,6 +13,7 @@ import { env } from '@/config/env';
 import { formatMoney } from '@/lib/format';
 import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLocationCard';
 import { AREA_LABELS } from '@/features/catalog/types';
+import { DesignItemEditor, DesignReadOnly, canEditDesign } from '@/features/design/DesignItemSection';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 function statusLabel(status: AppointmentRecord['status']): string {
@@ -303,12 +304,27 @@ export default function ClientAppointmentsScreen() {
                           .filter(Boolean)
                           .join(' · ');
                         return (
-                          <View key={item.serviceId} style={styles.itemRow}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.itemName}>{item.serviceName}</Text>
-                              <Text style={styles.metaText}>{detail}</Text>
+                          <View key={item.serviceId}>
+                            <View style={styles.itemRow}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.itemName}>{item.serviceName}</Text>
+                                <Text style={styles.metaText}>{detail}</Text>
+                              </View>
+                              <Text style={styles.itemPrice}>{formatMoney(item.price)}</Text>
                             </View>
-                            <Text style={styles.itemPrice}>{formatMoney(item.price)}</Text>
+                            {item.id && canEditDesign(selected) ? (
+                              <DesignItemEditor
+                                key={`${selected.id}-${item.id}`}
+                                appt={selected}
+                                item={item}
+                                onUpdated={(updated) => {
+                                  setSelected(updated);
+                                  void queryClient.invalidateQueries({ queryKey: ['my-appointments'] });
+                                }}
+                              />
+                            ) : (
+                              <DesignReadOnly item={item} />
+                            )}
                           </View>
                         );
                       })
