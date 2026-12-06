@@ -41,24 +41,29 @@ interface SalonLocation {
   exactAddress: string;
   arrivalReference: string;
   mapsUrl: string;
+  lat: number | null;
+  lng: number | null;
 }
 
 /** Ubicación privada del salón, leída de PostgreSQL una vez por petición. */
 async function loadSalonLocation(): Promise<SalonLocation> {
-  const { exactAddress, arrivalReference, mapsUrl } = await studioConfigRepo.get();
-  return { exactAddress, arrivalReference, mapsUrl };
+  const { exactAddress, arrivalReference, mapsUrl, salonLat, salonLng } = await studioConfigRepo.get();
+  return { exactAddress, arrivalReference, mapsUrl, lat: salonLat, lng: salonLng };
 }
 
 function withSalonLocation<T extends AppointmentRecord>(appt: T, loc: SalonLocation, opts?: { forceReveal?: boolean }) {
   const reveal = opts?.forceReveal || canRevealSalonLocation(appt);
   if (!reveal) return appt;
-  const { exactAddress, arrivalReference, mapsUrl } = loc;
+  const { exactAddress, arrivalReference, mapsUrl, lat, lng } = loc;
   return {
     ...appt,
     salonLocation: {
       exactAddress: exactAddress || '',
       arrivalReference: arrivalReference || '',
       mapsUrl: mapsUrl || '',
+      // Coordenadas para "Cómo llegar": misma regla de revelado que la dirección. Solo si están
+      // configuradas, así la forma de siempre (3 campos) no cambia para quien no las usa.
+      ...(lat !== null && lng !== null ? { lat, lng } : {}),
     },
   };
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
@@ -11,6 +11,7 @@ import { getEffects, getLengths } from '@/features/catalog/api';
 import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
 import { env } from '@/config/env';
 import { formatMoney } from '@/lib/format';
+import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLocationCard';
 import { AREA_LABELS } from '@/features/catalog/types';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
@@ -333,47 +334,15 @@ export default function ClientAppointmentsScreen() {
                     <Button title="Pagar anticipo y subir comprobante" onPress={() => openPayment(selected.id)} />
                   )}
 
-                  {selected.salonLocation ? (
-                    <View style={styles.locationCard}>
-                      <Text style={styles.locationTitle}>Ubicación del Salón</Text>
-                      <Text style={styles.locationText}>
-                        {selected.status === 'PENDING_PAYMENT'
+                  {hasSalonLocation(selected.salonLocation) ? (
+                    <SalonLocationCard
+                      loc={selected.salonLocation}
+                      note={
+                        selected.status === 'PENDING_PAYMENT'
                           ? 'Recibimos tu comprobante. Esta es la ubicación para tu cita.'
-                          : 'Depósito validado. Esta es la ubicación para tu cita.'}
-                      </Text>
-                      {!!selected.salonLocation.exactAddress && (
-                        <View style={{ gap: 2 }}>
-                          <Text style={styles.locationLabel}>Dirección exacta</Text>
-                          <Text style={styles.locationText}>{selected.salonLocation.exactAddress}</Text>
-                        </View>
-                      )}
-                      {!!selected.salonLocation.arrivalReference && (
-                        <View style={{ gap: 2 }}>
-                          <Text style={styles.locationLabel}>Referencia de llegada</Text>
-                          <Text style={styles.locationText}>{selected.salonLocation.arrivalReference}</Text>
-                        </View>
-                      )}
-                      <View style={styles.rowBtns}>
-                        {!!selected.salonLocation.mapsUrl && (
-                          <Button
-                            title="Abrir en Google Maps"
-                            onPress={() => Linking.openURL(selected.salonLocation!.mapsUrl)}
-                            style={{ flex: 1 }}
-                          />
-                        )}
-                        {!!selected.salonLocation.exactAddress && (
-                          <Button
-                            title="Ver dirección"
-                            variant="secondary"
-                            onPress={() => {
-                              const text = `${selected.salonLocation?.exactAddress || ''}${selected.salonLocation?.arrivalReference ? `\nReferencia: ${selected.salonLocation.arrivalReference}` : ''}${selected.salonLocation?.mapsUrl ? `\nMaps: ${selected.salonLocation.mapsUrl}` : ''}`.trim();
-                              Alert.alert('Ubicación del salón', text || 'Dirección no disponible.');
-                            }}
-                            style={{ flex: 1 }}
-                          />
-                        )}
-                      </View>
-                    </View>
+                          : 'Depósito validado. Esta es la ubicación para tu cita.'
+                      }
+                    />
                   ) : null}
 
                   {selected.status === 'COMPLETED' && (

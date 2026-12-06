@@ -86,7 +86,14 @@ export const studioConfigSchema = z
     exactAddress: z.string().optional(),
     arrivalReference: z.string().optional(),
     mapsUrl: z.string().url().optional().or(z.literal('')),
+    // coordenadas del local: van juntas (las dos con valor o las dos en null para borrarlas)
+    salonLat: z.number().min(-90).max(90).nullable().optional(),
+    salonLng: z.number().min(-180).max(180).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((c) => (c.salonLat === undefined) === (c.salonLng === undefined) && (c.salonLat === null) === (c.salonLng === null), {
+    message: 'Envía latitud y longitud juntas',
+    path: ['salonLat'],
+  });
 
 export type StudioConfigInput = z.infer<typeof studioConfigSchema>;

@@ -205,6 +205,10 @@ export function normalizeStudioConfig(raw: Partial<StudioConfigRecord> | null | 
   const exactAddress = String(base.exactAddress ?? '');
   const arrivalReference = String(base.arrivalReference ?? '');
   const mapsUrl = String(base.mapsUrl ?? '');
+  // Coordenadas: solo se guardan en pareja y dentro de rango; si no, ninguna.
+  const lat = coord(base.salonLat, 90);
+  const lng = coord(base.salonLng, 180);
+  const hasCoords = lat !== null && lng !== null;
 
   let workingDays = normalizeWorkingDays(base.workingDays);
   const blockedDates = normalizeBlockedDates(base.blockedDates);
@@ -254,5 +258,13 @@ export function normalizeStudioConfig(raw: Partial<StudioConfigRecord> | null | 
     exactAddress,
     arrivalReference,
     mapsUrl,
+    salonLat: hasCoords ? lat : null,
+    salonLng: hasCoords ? lng : null,
   };
+}
+
+function coord(value: unknown, limit: number): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
 }

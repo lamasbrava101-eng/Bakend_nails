@@ -240,6 +240,8 @@ export interface StudioConfigRecord {
   exactAddress: string;
   arrivalReference: string;
   mapsUrl: string;
+  salonLat: number | null; // coordenadas del local (enlace "Cómo llegar"); null = sin configurar
+  salonLng: number | null;
 }
 
 declare global {

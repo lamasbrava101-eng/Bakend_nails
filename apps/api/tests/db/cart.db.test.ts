@@ -245,6 +245,58 @@ describe('Carrito: duración, horarios calculados y pago inmediato', () => {
     expect(mine.body.data[0]).not.toHaveProperty('salonLocation');
   });
 
+  it('coordenadas del local: validación, ocultas al público y reveladas con la misma regla', async () => {
+    const put = (body: Record<string, unknown>) =>
+      request(app).put(`${API}/studio-config`).set(bearer(f.admin.token)).send(body);
+
+    expect((await put({ salonLat: 91, salonLng: -79.9 })).status).toBe(422);
+    expect((await put({ salonLat: -2.17, salonLng: 181 })).status).toBe(422);
+    expect((await put({ salonLat: -2.17 })).status).toBe(422); // van juntas
+    expect((await put({ salonLat: '-2.17', salonLng: '-79.9' })).status).toBe(422);
+
+    // Sin dirección en texto: solo coordenadas (la dirección es opcional)
+    const saved = await put({ salonLat: -2.170998, salonLng: -79.922359, exactAddress: '', arrivalReference: '' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data).toMatchObject({ salonLat: -2.170998, salonLng: -79.922359, exactAddress: '' });
+    const row = await db().studioConfig.findUniqueOrThrow({ where: { id: 1 } });
+    expect(row.salonLat).toBeCloseTo(-2.170998, 6);
+
+    // Público y clienta: nunca ven las coordenadas en la configuración
+    const pub = await request(app).get(`${API}/studio-config`);
+    expect(pub.body.data).not.toHaveProperty('salonLat');
+    expect(pub.body.data).not.toHaveProperty('salonLng');
+    const ana = await registerClient('ana.coords@test.com');
+    const asClient = await request(app).get(`${API}/studio-config`).set(bearer(ana.token));
+    expect(asClient.body.data).not.toHaveProperty('salonLat');
+    const mani = await loginManicurist();
+    const asStaff = await request(app).get(`${API}/studio-config`).set(bearer(mani.token));
+    expect(asStaff.body.data.salonLng).toBe(-79.922359);
+
+    const date = futureWorkingDate();
+    const created = await request(app)
+      .post(`${API}/appointments`)
+      .set(bearer(ana.token))
+      .send(cartBody(at(date, '08:00'), [{ serviceId: f.pedicure }], { clientEmail: 'ana.coords@test.com' }));
+    expect(created.status).toBe(201);
+    expect(JSON.stringify(created.body.data)).not.toContain('-79.922359');
+    const id = created.body.data.id as string;
+    const before = await request(app).get(`${API}/appointments/${id}`).set(bearer(ana.token));
+    expect(before.body.data).not.toHaveProperty('salonLocation');
+
+    const up = await request(app).post(`${API}/appointments/${id}/voucher`).set(bearer(ana.token)).send({ voucherData: FAKE_VOUCHER });
+    expect(up.status).toBe(200);
+    expect(up.body.data.salonLocation).toMatchObject({ lat: -2.170998, lng: -79.922359, exactAddress: '' });
+    const mine = await request(app).get(`${API}/my-appointments`).set(bearer(ana.token));
+    expect(mine.body.data[0].salonLocation.lat).toBe(-2.170998);
+
+    // Borrar las coordenadas: las dos en null
+    const cleared = await put({ salonLat: null, salonLng: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.data).toMatchObject({ salonLat: null, salonLng: null });
+    const after = await request(app).get(`${API}/appointments/${id}`).set(bearer(ana.token));
+    expect(after.body.data.salonLocation).toEqual({ exactAddress: '', arrivalReference: '', mapsUrl: '' });
+  });
+
   it('citas viejas (un servicio, turno fijo, sin items en la BD) siguen apareciendo bien', async () => {
     const svc = await db().catalogService.findFirstOrThrow({ where: { name: 'Manicura Clásica' } });
     const date = futureWorkingDate();

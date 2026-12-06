@@ -118,12 +118,18 @@ export interface StudioConfigRecord {
   exactAddress?: string;
   arrivalReference?: string;
   mapsUrl?: string;
+  /** Coordenadas del local (solo staff). null = sin configurar. */
+  salonLat?: number | null;
+  salonLng?: number | null;
 }
 
 export interface SalonLocation {
   exactAddress: string;
   arrivalReference: string;
   mapsUrl: string;
+  /** Coordenadas para "Cómo llegar" (APIs anteriores no las envían). */
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface AvailabilityBlock {

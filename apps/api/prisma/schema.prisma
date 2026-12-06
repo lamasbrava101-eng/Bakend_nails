@@ -366,9 +366,11 @@ model StudioConfig {
   manicuristWhatsappPhone String @default("") @map("manicurist_whatsapp_phone")
 
   // Ubicación privada (solo staff y citas CONFIRMED/COMPLETED)
-  exactAddress     String @default("") @map("exact_address")
-  arrivalReference String @default("") @map("arrival_reference")
-  mapsUrl          String @default("") @map("maps_url")
+  exactAddress     String? @default("") @map("exact_address")
+  arrivalReference String? @default("") @map("arrival_reference")
+  mapsUrl          String  @default("") @map("maps_url")
+  salonLat         Float?  @map("salon_lat") /// coordenadas del local (opcional)
+  salonLng         Float?  @map("salon_lng")
 
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

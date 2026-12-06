@@ -10,31 +10,34 @@ import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { createEffect, createService, getServices, updateService } from '@/features/catalog/api';
-import { CATEGORY_LABELS } from '@/features/catalog/types';
-import type { CatalogService, EffectType, ServiceCategory } from '@/features/catalog/types';
+import { AREA_LABELS, CATEGORY_LABELS, serviceDurations } from '@/features/catalog/types';
+import type { CatalogService, EffectType, ServiceArea, ServiceCategory } from '@/features/catalog/types';
+import { formatRange } from '@/features/cart/ui';
+import { OpeningHoursEditor } from '@/features/manage/OpeningHoursEditor';
+import { SalonLocationEditor } from '@/features/manage/SalonLocationEditor';
 import { getStudioConfig, updateStudioConfig } from '@/features/booking/api';
 import type { BankAccountRecord, BlockedSlotRecord, StudioConfigRecord, StudioShiftRecord } from '@/features/booking/types';
 import { useAuth } from '@/auth/AuthContext';
 import { CatalogExtrasEditor } from '@/features/catalog/CatalogExtrasEditor';
 import { ApiError } from '@/api/client';
-import { formatDuration, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { env } from '@/config/env';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 const CATEGORIES: ServiceCategory[] = ['ACRYLIC', 'SOFT_GEL', 'SEMI_PERMANENT', 'NAIL_ART'];
-const EFFECT_TYPES: Array<{ value: EffectType; label: string }> = [
+const AREAS: ServiceArea[] = ['HANDS', 'FEET'];
+
+const isPositiveInt = (v: string) => Number.isInteger(parseNumber(v)) && parseNumber(v) > 0;
+
+/** Duración mínima y máxima de un servicio: enteros > 0 y mínimo ≤ máximo. Devuelve el error o null. */
+function durationRangeError(minText: string, maxText: string): string | null {
+  if (!isPositiveInt(minText) || !isPositiveInt(maxText)) return 'Las duraciones deben ser minutos enteros mayores que 0.';
+  if (parseNumber(minText) > parseNumber(maxText)) return 'La duración mínima no puede ser mayor que la máxima.';
+  return null;
+}
+const EFFECT_TYPES: { value: EffectType; label: string }[] = [
   { value: 'EFFECT', label: 'Efecto / adicional' },
   { value: 'REMOVAL', label: 'Retiro' },
-];
-
-const WEEK_DAYS: Array<{ value: number; label: string }> = [
-  { value: 1, label: 'Lun' },
-  { value: 2, label: 'Mar' },
-  { value: 3, label: 'Mié' },
-  { value: 4, label: 'Jue' },
-  { value: 5, label: 'Vie' },
-  { value: 6, label: 'Sáb' },
-  { value: 0, label: 'Dom' },
 ];
 
 function parseNumber(v: string): number {
@@ -68,16 +71,20 @@ const serviceSchema = z.object({
   category: z.enum(['ACRYLIC', 'SOFT_GEL', 'SEMI_PERMANENT', 'NAIL_ART']),
   description: z.string().optional(),
   basePrice: z.string().min(1, 'Ingresa el precio').refine((v) => parseNumber(v) >= 0, 'Precio inválido'),
-  baseDurationMin: z.string().min(1, 'Ingresa la duración').refine((v) => Number.isInteger(parseNumber(v)) && parseNumber(v) > 0, 'Duración inválida (minutos)'),
+  area: z.enum(['HANDS', 'FEET']),
+  durationMinMin: z.string().min(1, 'Ingresa la duración mínima').refine(isPositiveInt, 'Minutos enteros mayores que 0'),
+  durationMaxMin: z.string().min(1, 'Ingresa la duración máxima').refine(isPositiveInt, 'Minutos enteros mayores que 0'),
   removalPrice: z.string().optional().refine((v) => !v || parseNumber(v) >= 0, 'Precio de retiro inválido'),
   removalDurationMin: z.string().optional().refine((v) => !v || (Number.isInteger(parseNumber(v)) && parseNumber(v) >= 0), 'Duración de retiro inválida'),
+}).refine((v) => !isPositiveInt(v.durationMinMin) || !isPositiveInt(v.durationMaxMin) || parseNumber(v.durationMinMin) <= parseNumber(v.durationMaxMin), {
+  message: 'La mínima no puede ser mayor que la máxima',
+  path: ['durationMinMin'],
 });
 
 const effectSchema = z.object({
   name: z.string().min(1, 'Ingresa el nombre'),
   type: z.enum(['EFFECT', 'REMOVAL']),
   price: z.string().min(1, 'Ingresa el precio extra').refine((v) => parseNumber(v) >= 0, 'Precio inválido'),
-  durationMin: z.string().min(1, 'Ingresa el tiempo adicional').refine((v) => Number.isInteger(parseNumber(v)) && parseNumber(v) >= 0, 'Tiempo inválido (minutos)'),
 });
 
 type ServiceForm = z.infer<typeof serviceSchema>;
@@ -124,7 +131,9 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(service.name);
   const [basePrice, setBasePrice] = useState(String(service.basePrice));
-  const [baseDurationMin, setBaseDurationMin] = useState(String(service.baseDurationMin));
+  const [area, setArea] = useState<ServiceArea>(service.area ?? 'HANDS');
+  const [durMin, setDurMin] = useState(String(serviceDurations(service).min));
+  const [durMax, setDurMax] = useState(String(serviceDurations(service).max));
   const [imageUrl, setImageUrl] = useState<string | null>(service.imageUrl ?? null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -146,7 +155,9 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
     if (!editing) {
       setName(service.name);
       setBasePrice(String(service.basePrice));
-      setBaseDurationMin(String(service.baseDurationMin));
+      setArea(service.area ?? 'HANDS');
+      setDurMin(String(serviceDurations(service).min));
+      setDurMax(String(serviceDurations(service).max));
       setImageUrl(service.imageUrl ?? null);
       setMsg(null);
       setErr(null);
@@ -158,7 +169,9 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
       updateService(service.id, {
         name: name.trim(),
         basePrice: parseNumber(basePrice),
-        baseDurationMin: parseNumber(baseDurationMin),
+        area,
+        durationMinMin: parseNumber(durMin),
+        durationMaxMin: parseNumber(durMax),
         imageUrl,
       }),
     onSuccess: async () => {
@@ -183,9 +196,9 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
     setErr(null);
     if (!name.trim()) return setErr('Ingresa el nombre del servicio.');
     const price = parseNumber(basePrice);
-    const duration = parseNumber(baseDurationMin);
     if (!Number.isFinite(price) || price < 0) return setErr('Ingresa un precio válido.');
-    if (!Number.isInteger(duration) || duration <= 0) return setErr('Ingresa una duración válida en minutos.');
+    const rangeErr = durationRangeError(durMin, durMax);
+    if (rangeErr) return setErr(rangeErr);
     saveMutation.mutate();
   };
 
@@ -201,8 +214,12 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
         )}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.existingName}>{service.name}</Text>
-          <Text style={styles.existingMeta}>{formatMoney(service.basePrice)} · {formatDuration(service.baseDurationMin)}</Text>
-          <Text style={styles.existingMetaSmall}>{CATEGORY_LABELS[service.category]}{service.active ? '' : ' · Inactivo'}</Text>
+          <Text style={styles.existingMeta}>
+            {formatMoney(service.basePrice)} · {formatRange(serviceDurations(service).min, serviceDurations(service).max)}
+          </Text>
+          <Text style={styles.existingMetaSmall}>
+            {AREA_LABELS[service.area ?? 'HANDS']} · {CATEGORY_LABELS[service.category]}{service.active ? '' : ' · Inactivo'}
+          </Text>
         </View>
       </View>
 
@@ -223,7 +240,19 @@ function ServiceEditor({ service, onSaved }: { service: CatalogService; onSaved:
         <View style={styles.form}>
           <Input label="Nombre del servicio" value={name} onChangeText={setName} />
           <Input label="Precio ($)" value={basePrice} onChangeText={setBasePrice} keyboardType="decimal-pad" />
-          <Input label="Duración (minutos)" value={baseDurationMin} onChangeText={setBaseDurationMin} keyboardType="number-pad" />
+          <View style={{ gap: 6 }}>
+            <Text style={styles.label}>Zona</Text>
+            <SelectChips<ServiceArea> value={area} options={AREAS} onChange={setArea} getLabel={(a) => AREA_LABELS[a]} />
+          </View>
+          <View style={styles.rowBtns}>
+            <View style={{ flex: 1 }}>
+              <Input label="Duración mínima (min)" value={durMin} onChangeText={setDurMin} keyboardType="number-pad" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input label="Duración máxima (min)" value={durMax} onChangeText={setDurMax} keyboardType="number-pad" />
+            </View>
+          </View>
+          <Text style={styles.helperText}>La clienta ve el rango; la agenda reserva la máxima más el tiempo de limpieza.</Text>
           <View style={{ gap: 8 }}>
             <Text style={styles.label}>Foto de referencia</Text>
             {imageUrl ? <Image source={{ uri: imageUrl }} style={styles.previewImage} /> : <Text style={styles.helperText}>Sin foto de referencia.</Text>}
@@ -268,7 +297,6 @@ export default function ManageCatalogScreen() {
   const [accounts, setAccounts] = useState<EditableAccount[]>([]);
   const [shifts, setShifts] = useState<EditableShift[]>([]);
 
-  const [workingDays, setWorkingDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlotRecord[]>([]);
   const [scheduleDate, setScheduleDate] = useState<string>(
@@ -283,9 +311,6 @@ export default function ManageCatalogScreen() {
   const [healthNotice, setHealthNotice] = useState('');
   const [punctualityPolicy, setPunctualityPolicy] = useState('');
   const [contactInfo, setContactInfo] = useState('');
-  const [exactAddress, setExactAddress] = useState('');
-  const [arrivalReference, setArrivalReference] = useState('');
-  const [mapsUrl, setMapsUrl] = useState('');
   const [adminWhatsappPhone, setAdminWhatsappPhone] = useState('');
   const [manicuristWhatsappPhone, setManicuristWhatsappPhone] = useState('');
 
@@ -350,7 +375,6 @@ export default function ManageCatalogScreen() {
       })),
     );
 
-    setWorkingDays(Array.isArray(cfg.workingDays) && cfg.workingDays.length > 0 ? cfg.workingDays : [1, 2, 3, 4, 5, 6]);
     setBlockedDates(Array.isArray(cfg.blockedDates) ? cfg.blockedDates : []);
     setBlockedSlots(Array.isArray(cfg.blockedSlots) ? cfg.blockedSlots : []);
 
@@ -361,9 +385,6 @@ export default function ManageCatalogScreen() {
     setHealthNotice(cfg.healthNotice || '');
     setPunctualityPolicy(cfg.punctualityPolicy || '');
     setContactInfo(cfg.contactInfo || '');
-    setExactAddress(cfg.exactAddress || '');
-    setArrivalReference(cfg.arrivalReference || '');
-    setMapsUrl(cfg.mapsUrl || '');
     setAdminWhatsappPhone(cfg.adminWhatsappPhone || '');
     setManicuristWhatsappPhone(cfg.manicuristWhatsappPhone || '');
   }, [studioConfigQuery.data]);
@@ -374,8 +395,10 @@ export default function ManageCatalogScreen() {
       name: '',
       category: 'SEMI_PERMANENT',
       description: '',
+      area: 'HANDS',
       basePrice: '',
-      baseDurationMin: '',
+      durationMinMin: '',
+      durationMaxMin: '',
       removalPrice: '',
       removalDurationMin: '',
     },
@@ -387,7 +410,6 @@ export default function ManageCatalogScreen() {
       name: '',
       type: 'EFFECT',
       price: '',
-      durationMin: '',
     },
   });
 
@@ -403,7 +425,17 @@ export default function ManageCatalogScreen() {
     onSuccess: async () => {
       setServiceErr(null);
       setServiceMsg('Servicio creado correctamente.');
-      serviceForm.reset({ name: '', category: serviceForm.getValues('category'), description: '', basePrice: '', baseDurationMin: '', removalPrice: '', removalDurationMin: '' });
+      serviceForm.reset({
+        name: '',
+        category: serviceForm.getValues('category'),
+        area: serviceForm.getValues('area'),
+        description: '',
+        basePrice: '',
+        durationMinMin: '',
+        durationMaxMin: '',
+        removalPrice: '',
+        removalDurationMin: '',
+      });
       setNewServiceImage(null);
       await invalidateCatalog();
     },
@@ -418,7 +450,7 @@ export default function ManageCatalogScreen() {
     onSuccess: async () => {
       setEffectErr(null);
       setEffectMsg('Efecto/adicional creado correctamente.');
-      effectForm.reset({ name: '', type: effectForm.getValues('type'), price: '', durationMin: '' });
+      effectForm.reset({ name: '', type: effectForm.getValues('type'), price: '' });
       await invalidateCatalog();
     },
     onError: (e) => {
@@ -449,12 +481,12 @@ export default function ManageCatalogScreen() {
     mutationFn: (payload: Partial<StudioConfigRecord>) => updateStudioConfig(payload),
     onSuccess: async () => {
       setTextsErr(null);
-      setTextsMsg('Textos, mensajes y ubicación privada del salón guardados correctamente.');
+      setTextsMsg('Textos y mensajes guardados correctamente.');
       await queryClient.invalidateQueries({ queryKey: ['studio-config'] });
     },
     onError: (e) => {
       setTextsMsg(null);
-      setTextsErr(e instanceof ApiError ? e.message : 'No se pudieron guardar los textos y la ubicación privada.');
+      setTextsErr(e instanceof ApiError ? e.message : 'No se pudieron guardar los textos.');
     },
   });
 
@@ -467,7 +499,9 @@ export default function ManageCatalogScreen() {
       description: values.description?.trim() || null,
       imageUrl: newServiceImage,
       basePrice: parseNumber(values.basePrice),
-      baseDurationMin: parseNumber(values.baseDurationMin),
+      area: values.area,
+      durationMinMin: parseNumber(values.durationMinMin),
+      durationMaxMin: parseNumber(values.durationMaxMin),
       removalPrice: values.removalPrice ? parseNumber(values.removalPrice) : 0,
       removalDurationMin: values.removalDurationMin ? parseNumber(values.removalDurationMin) : 0,
       active: true,
@@ -481,7 +515,7 @@ export default function ManageCatalogScreen() {
       name: values.name.trim(),
       type: values.type,
       price: parseNumber(values.price),
-      durationMin: parseNumber(values.durationMin),
+      durationMin: 0, // efectos y adicionales solo cambian el precio; no alargan la cita
       active: true,
     });
   };
@@ -534,11 +568,6 @@ export default function ManageCatalogScreen() {
         active: s.active !== false,
       }))
       .filter((s) => /^\d{2}:\d{2}$/.test(s.start) && /^\d{2}:\d{2}$/.test(s.end));
-
-  const cleanWorkingDays = (): number[] => {
-    const uniq = [...new Set(workingDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b);
-    return uniq.length > 0 ? uniq : [1, 2, 3, 4, 5, 6];
-  };
 
   const cleanBlockedDates = (): string[] =>
     [...new Set(blockedDates.map((d) => d.trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
@@ -596,7 +625,6 @@ export default function ManageCatalogScreen() {
       instructions: instructions.trim(),
       accounts: cleanAccounts,
       shifts: cleanedShifts,
-      workingDays: cleanWorkingDays(),
       blockedDates: cleanBlockedDates(),
       blockedSlots: cleanBlockedSlots(),
       bankName: primary.bankName,
@@ -630,9 +658,6 @@ export default function ManageCatalogScreen() {
       healthNotice: healthNotice.trim(),
       punctualityPolicy: punctualityPolicy.trim(),
       contactInfo: contactInfo.trim(),
-      exactAddress: exactAddress.trim(),
-      arrivalReference: arrivalReference.trim(),
-      mapsUrl: mapsUrl.trim(),
       adminWhatsappPhone: adminWhatsappPhone.trim(),
       manicuristWhatsappPhone: manicuristWhatsappPhone.trim(),
     });
@@ -641,10 +666,6 @@ export default function ManageCatalogScreen() {
   const onPickNewServiceImage = async () => {
     const img = await pickImageDataUrl();
     if (img) setNewServiceImage(img);
-  };
-
-  const toggleWorkingDay = (day: number) => {
-    setWorkingDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
   };
 
   const addBlockedDate = () => {
@@ -719,6 +740,16 @@ export default function ManageCatalogScreen() {
             )}
           />
           <View style={{ gap: 6 }}>
+            <Text style={styles.label}>Zona *</Text>
+            <Controller
+              control={serviceForm.control}
+              name="area"
+              render={({ field: { value, onChange } }) => (
+                <SelectChips<ServiceArea> value={value} options={AREAS} onChange={onChange} getLabel={(a) => AREA_LABELS[a]} />
+              )}
+            />
+          </View>
+          <View style={{ gap: 6 }}>
             <Text style={styles.label}>Categoría *</Text>
             <Controller
               control={serviceForm.control}
@@ -742,13 +773,26 @@ export default function ManageCatalogScreen() {
               <Input label="Precio base ($) *" keyboardType="decimal-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.basePrice?.message} />
             )}
           />
-          <Controller
-            control={serviceForm.control}
-            name="baseDurationMin"
-            render={({ field: { onChange, onBlur, value } }) => (
-              <Input label="Duración estimada (minutos) *" keyboardType="number-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.baseDurationMin?.message} />
-            )}
-          />
+          <View style={styles.rowBtns}>
+            <View style={{ flex: 1 }}>
+              <Controller
+                control={serviceForm.control}
+                name="durationMinMin"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <Input label="Duración mínima (min) *" keyboardType="number-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.durationMinMin?.message} />
+                )}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Controller
+                control={serviceForm.control}
+                name="durationMaxMin"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <Input label="Duración máxima (min) *" keyboardType="number-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={serviceForm.formState.errors.durationMaxMin?.message} />
+                )}
+              />
+            </View>
+          </View>
           <Controller
             control={serviceForm.control}
             name="removalPrice"
@@ -828,13 +872,7 @@ export default function ManageCatalogScreen() {
               <Input label="Precio extra ($) *" keyboardType="decimal-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={effectForm.formState.errors.price?.message} />
             )}
           />
-          <Controller
-            control={effectForm.control}
-            name="durationMin"
-            render={({ field: { onChange, onBlur, value } }) => (
-              <Input label="Tiempo adicional (minutos) *" keyboardType="number-pad" value={value} onBlur={onBlur} onChangeText={onChange} error={effectForm.formState.errors.durationMin?.message} />
-            )}
-          />
+          <Text style={styles.helperText}>Los efectos y adicionales solo suman al precio; la duración la define cada servicio.</Text>
           {!!effectErr && <Text style={styles.error}>{effectErr}</Text>}
           {!!effectMsg && <Text style={styles.success}>{effectMsg}</Text>}
           <Button
@@ -862,8 +900,8 @@ export default function ManageCatalogScreen() {
             <Input label="Instrucciones para la transferencia" value={instructions} onChangeText={setInstructions} multiline />
 
             <View style={{ gap: 8 }}>
-              <Text style={styles.label}>Turnos fijos del día</Text>
-              <Text style={styles.helperText}>Configura los turnos visibles para reserva (ej. 08:00-11:00, 11:00-14:00, 14:00-17:00, 17:00-20:00). Usa formato HH:mm.</Text>
+              <Text style={styles.label}>Turnos fijos (web y reservas anteriores)</Text>
+              <Text style={styles.helperText}>La app calcula las horas de inicio con el «Horario de atención». Estos turnos solo los usa la reserva web. Formato HH:mm.</Text>
               {shifts.map((s, idx) => (
                 <View key={s._localId} style={styles.accountEditor}>
                   <View style={styles.accountHeader}>
@@ -914,28 +952,15 @@ export default function ManageCatalogScreen() {
         )}
       </View>
 
+      <OpeningHoursEditor config={studioConfigQuery.data} services={managedServices} />
+
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Días de Atención, Fechas y Turnos Bloqueados</Text>
+        <Text style={styles.cardTitle}>Fechas y Turnos Bloqueados</Text>
         <Text style={styles.helperText}>
-          Activa/desactiva los días de la semana, bloquea fechas completas sin atención y bloquea/habilita turnos individuales por fecha.
+          Bloquea fechas completas sin atención y bloquea/habilita turnos individuales por fecha. Los días de la semana y sus horas se configuran en «Horario de atención».
         </Text>
 
         <View style={styles.form}>
-          <View style={{ gap: 8 }}>
-            <Text style={styles.label}>Días de atención (semana)</Text>
-            <View style={styles.daysRow}>
-              {WEEK_DAYS.map((d) => {
-                const active = workingDays.includes(d.value);
-                return (
-                  <Pressable key={d.value} onPress={() => toggleWorkingDay(d.value)} style={[styles.dayChip, active ? styles.dayChipActive : styles.dayChipInactive]}>
-                    <Text style={[styles.dayChipText, active ? styles.dayChipTextActive : styles.dayChipTextInactive]}>{d.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={styles.helperText}>Por defecto: Lunes a Sábado activos, Domingo inactivo (configurable).</Text>
-          </View>
-
           <View style={{ gap: 8 }}>
             <Text style={styles.label}>Fechas bloqueadas / sin atención (día completo)</Text>
             <View style={styles.rowBtns}>
@@ -1008,7 +1033,7 @@ export default function ManageCatalogScreen() {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Personalización de Textos y Mensajes de la App</Text>
         <Text style={styles.helperText}>
-          Edita y guarda en vivo el nombre del estudio, los mensajes de Inicio y Perfil, los avisos del estudio, los datos de contacto/redes públicos y la ubicación privada del salón.
+          Edita y guarda en vivo el nombre del estudio, los mensajes de Inicio y Perfil, los avisos del estudio y los datos de contacto/redes públicos. La ubicación del local tiene su propia sección al final.
         </Text>
         <View style={styles.form}>
           <Input label="Nombre del estudio / marca" value={brandName} onChangeText={setBrandName} placeholder="Nb_nails" />
@@ -1051,16 +1076,6 @@ export default function ManageCatalogScreen() {
             />
           </View>
 
-          <View style={styles.privateLocationBox}>
-            <Text style={styles.privateLocationTitle}>Ubicación privada del salón (protegida)</Text>
-            <Text style={styles.helperText}>
-              Estos datos no se muestran en Inicio, Catálogo ni Perfil. Se envían automáticamente en la confirmación de la cita solo cuando el comprobante de depósito ha sido validado.
-            </Text>
-            <Input label="Dirección exacta del salón" value={exactAddress} onChangeText={setExactAddress} multiline placeholder="Dirección exacta (solo tras validar depósito)" />
-            <Input label="Referencia de llegada" value={arrivalReference} onChangeText={setArrivalReference} multiline placeholder="Ej. Casa color..., frente a..., segundo piso..." />
-            <Input label="Enlace de Google Maps (opcional)" value={mapsUrl} onChangeText={setMapsUrl} autoCapitalize="none" placeholder="https://maps.google.com/..." />
-          </View>
-
           {!!textsErr && <Text style={styles.error}>{textsErr}</Text>}
           {!!textsMsg && <Text style={styles.success}>{textsMsg}</Text>}
           <Button
@@ -1070,6 +1085,8 @@ export default function ManageCatalogScreen() {
           />
         </View>
       </View>
+
+      <SalonLocationEditor config={studioConfigQuery.data} />
     </Screen>
   );
 }

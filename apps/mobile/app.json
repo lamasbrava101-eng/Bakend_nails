@@ -37,6 +37,12 @@
           "photosPermission": "Nb_nails necesita acceso a tus fotos para subir el comprobante de depósito.",
           "cameraPermission": "Nb_nails necesita acceso a la cámara para tomar la foto del comprobante."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Nb_nails usa tu ubicación solo cuando la administradora guarda la ubicación del local."
+        }
       ]
     ],
     "experiments": {

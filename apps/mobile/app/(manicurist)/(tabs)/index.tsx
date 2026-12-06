@@ -7,18 +7,21 @@ import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/auth/AuthContext';
-import { approveAppointment, completeAppointmentWork, getStaffAppointments, rejectAppointment } from '@/features/booking/api';
+import { approveAppointment, completeAppointmentWork, getStaffAppointments, getStudioConfig, rejectAppointment } from '@/features/booking/api';
 import type { AppointmentRecord } from '@/features/booking/types';
 import { getEffects, getLengths } from '@/features/catalog/api';
+import { DayTimeline } from '@/features/agenda/DayTimeline';
+import { apptDurations, apptServices, buildTimeline } from '@/features/agenda/timeline';
+import { AREA_LABELS } from '@/features/catalog/types';
 import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
 import { env } from '@/config/env';
 import { formatMoney } from '@/lib/format';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
-type FilterKey = 'today' | 'upcoming' | 'all';
+type FilterKey = 'day' | 'upcoming' | 'all';
 
-const FILTERS: Array<{ key: FilterKey; label: string }> = [
-  { key: 'today', label: 'Hoy' },
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: 'day', label: 'Día' },
   { key: 'upcoming', label: 'Próximas' },
   { key: 'all', label: 'Todas' },
 ];
@@ -60,7 +63,15 @@ function formatShift(appt: AppointmentRecord): string {
   const start = DateTime.fromISO(appt.startAt, { zone: 'utc' }).setZone(env.studioTimeZone);
   const end = DateTime.fromISO(appt.endAt, { zone: 'utc' }).setZone(env.studioTimeZone);
   if (!start.isValid || !end.isValid) return '-';
-  return `${start.toFormat('HH:mm')} - ${end.toFormat('HH:mm')}`;
+  if (appt.durationMaxMin == null) return `${start.toFormat('HH:mm')} - ${end.toFormat('HH:mm')}`;
+  const { min, max } = apptDurations(appt);
+  const a = start.plus({ minutes: min }).toFormat('HH:mm');
+  const b = start.plus({ minutes: max }).toFormat('HH:mm');
+  return `${start.toFormat('HH:mm')} - ${a === b ? a : `${a}–${b}`}`;
+}
+
+function todayIso(): string {
+  return DateTime.now().setZone(env.studioTimeZone).toISODate()!;
 }
 
 function formatDateLine(appt: AppointmentRecord): string {
@@ -69,10 +80,8 @@ function formatDateLine(appt: AppointmentRecord): string {
   return start.toFormat("cccc d 'de' LLLL yyyy");
 }
 
-function isToday(appt: AppointmentRecord): boolean {
-  const start = DateTime.fromISO(appt.startAt, { zone: 'utc' }).setZone(env.studioTimeZone);
-  const today = DateTime.now().setZone(env.studioTimeZone);
-  return start.hasSame(today, 'day');
+function isOnDay(appt: AppointmentRecord, dayIso: string): boolean {
+  return DateTime.fromISO(appt.startAt, { zone: 'utc' }).setZone(env.studioTimeZone).toISODate() === dayIso;
 }
 
 function isUpcoming(appt: AppointmentRecord): boolean {
@@ -85,7 +94,9 @@ function isUpcoming(appt: AppointmentRecord): boolean {
 export default function AgendaScreen() {
   const { user, signOut } = useAuth();
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<FilterKey>('today');
+  const [filter, setFilter] = useState<FilterKey>('day');
+  const [day, setDay] = useState(todayIso);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [selectedAppt, setSelectedAppt] = useState<AppointmentRecord | null>(null);
   const [workNotes, setWorkNotes] = useState('');
   const [attendedShift, setAttendedShift] = useState('');
@@ -96,6 +107,8 @@ export default function AgendaScreen() {
     queryKey: ['staff', 'appointments'],
     queryFn: () => getStaffAppointments(),
   });
+
+  const studioQuery = useQuery({ queryKey: ['studio-config', 'staff'], queryFn: getStudioConfig, staleTime: 60_000 });
 
   const lengthsQuery = useQuery({
     queryKey: ['catalog', 'lengths'],
@@ -121,18 +134,32 @@ export default function AgendaScreen() {
     return map;
   }, [effectsQuery.data]);
 
-  const appointments = appointmentsQuery.data ?? [];
+  const appointments = useMemo(() => appointmentsQuery.data ?? [], [appointmentsQuery.data]);
 
   useEffect(() => {
     void syncAppointmentReminders(appointments, 'staff');
-  }, [appointmentsQuery.data]);
+  }, [appointments]);
 
   const filtered = useMemo(() => {
     const list = [...appointments];
-    if (filter === 'today') return list.filter(isToday).sort((a, b) => a.startAt.localeCompare(b.startAt));
+    if (filter === 'day') {
+      const ofDay = list.filter((a) => isOnDay(a, day)).sort((a, b) => a.startAt.localeCompare(b.startAt));
+      // La cita tocada en la línea de tiempo va primero
+      return focusId ? [...ofDay.filter((a) => a.id === focusId), ...ofDay.filter((a) => a.id !== focusId)] : ofDay;
+    }
     if (filter === 'upcoming') return list.filter(isUpcoming).sort((a, b) => a.startAt.localeCompare(b.startAt));
     return list.sort((a, b) => b.startAt.localeCompare(a.startAt));
-  }, [appointments, filter]);
+  }, [appointments, filter, day, focusId]);
+
+  const timeline = useMemo(
+    () => buildTimeline(day, appointments, studioQuery.data?.openingHours ?? []),
+    [day, appointments, studioQuery.data],
+  );
+  const dayLabel = DateTime.fromISO(day, { zone: env.studioTimeZone }).setLocale('es');
+  const moveDay = (delta: number) => {
+    setDay(dayLabel.plus({ days: delta }).toISODate()!);
+    setFocusId(null);
+  };
 
   const completeMutation = useMutation({
     mutationFn: (vars: { id: string; workNotes?: string; attendedShift?: string; attendedAt?: string }) =>
@@ -258,10 +285,11 @@ export default function AgendaScreen() {
     const sc = statusColors(appt.status);
     const lengthLabel = lengthLabelMap.get(appt.length) || appt.length;
     const addonNames = (appt.effectIds || []).map((id) => effectNameMap.get(id)).filter(Boolean) as string[];
+    const hasItems = (appt.items?.length ?? 0) > 0;
     const addonsText = addonNames.length > 0 ? addonNames.join(', ') : (appt.effectIds?.length ? `${appt.effectIds.length} adicional(es)` : 'Sin adicionales');
 
     return (
-      <View key={appt.id} style={styles.apptCard}>
+      <View key={appt.id} style={[styles.apptCard, focusId === appt.id && styles.apptCardFocus]}>
         <View style={styles.apptHeader}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.clientName}>{appt.clientName || 'Clienta'}</Text>
@@ -273,12 +301,33 @@ export default function AgendaScreen() {
         </View>
 
         <View style={styles.infoGrid}>
-          <Info label="Servicio" value={appt.serviceName} />
+          <Info label={hasItems ? 'Servicios' : 'Servicio'} value={apptServices(appt)} />
           <Info label="Fecha" value={formatDateLine(appt)} />
-          <Info label="Turno" value={formatShift(appt)} />
-          <Info label="Largo" value={lengthLabel} />
-          <Info label="Adicionales" value={addonsText} />
-          <Info label="Retiro" value={appt.includeRemoval ? 'Con retiro' : 'Sin retiro'} />
+          <Info label="Inicio" value={timeOf(appt.startAt)} />
+          <Info label="Fin aproximado" value={endRangeOf(appt)} />
+          <Info label="Reservado hasta" value={timeOf(appt.endAt)} />
+          {hasItems ? (
+            appt.items!.map((item, idx) => (
+              <Info
+                key={`${item.serviceId}-${idx}`}
+                label={`· ${item.serviceName} (${AREA_LABELS[item.area] ?? item.area})`}
+                value={[
+                  item.length ? lengthLabelMap.get(item.length) || item.length : null,
+                  ...(item.effectIds || []).map((id) => effectNameMap.get(id)).filter(Boolean),
+                  item.includeRemoval ? 'con retiro' : null,
+                  formatMoney(item.price),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              />
+            ))
+          ) : (
+            <>
+              <Info label="Largo" value={lengthLabel} />
+              <Info label="Adicionales" value={addonsText} />
+              <Info label="Retiro" value={appt.includeRemoval ? 'Con retiro' : 'Sin retiro'} />
+            </>
+          )}
           <Info label="Total" value={formatMoney(appt.priceTotal)} />
         </View>
 
@@ -342,6 +391,27 @@ export default function AgendaScreen() {
           })}
         </View>
 
+        {filter === 'day' && (
+          <View style={styles.dayNav}>
+            <Button title="‹" variant="secondary" onPress={() => moveDay(-1)} style={styles.dayNavBtn} />
+            <Pressable style={{ flex: 1, alignItems: 'center' }} onPress={() => { setDay(todayIso()); setFocusId(null); }}>
+              <Text style={styles.dayNavTitle}>{day === todayIso() ? 'Hoy' : dayLabel.toFormat("cccc d 'de' LLLL")}</Text>
+              <Text style={styles.helper}>
+                {timeline.isOpen
+                  ? `Atención ${timeline.dayStart.toFormat('HH:mm')}–${timeline.dayEnd.toFormat('HH:mm')}`
+                  : 'Día sin horario de atención'}
+              </Text>
+            </Pressable>
+            <Button title="›" variant="secondary" onPress={() => moveDay(1)} style={styles.dayNavBtn} />
+          </View>
+        )}
+        {filter === 'day' && !appointmentsQuery.isLoading && !appointmentsQuery.isError && (timeline.isOpen || timeline.blocks.length > 0) && (
+          <View style={{ marginBottom: spacing.lg }}>
+            <DayTimeline layout={timeline} selectedId={focusId} onSelect={(id) => setFocusId(id === focusId ? null : id)} />
+            <Text style={[styles.helper, { marginTop: spacing.sm }]}>Toca una cita para verla primero en la lista.</Text>
+          </View>
+        )}
+
         {appointmentsQuery.isLoading ? (
           <View style={styles.stateCard}><Text style={styles.helper}>Cargando citas…</Text></View>
         ) : appointmentsQuery.isError ? (
@@ -350,7 +420,9 @@ export default function AgendaScreen() {
             <Button title="Reintentar" variant="secondary" onPress={() => void appointmentsQuery.refetch()} />
           </View>
         ) : filtered.length === 0 ? (
-          <View style={styles.stateCard}><Text style={styles.helper}>No hay citas para mostrar en este filtro.</Text></View>
+          <View style={styles.stateCard}>
+            <Text style={styles.helper}>{filter === 'day' ? 'No hay citas este día.' : 'No hay citas para mostrar en este filtro.'}</Text>
+          </View>
         ) : (
           <View style={{ gap: spacing.md, marginBottom: spacing.xl }}>{filtered.map(renderAppointment)}</View>
         )}
@@ -432,6 +504,21 @@ export default function AgendaScreen() {
       </Modal>
     </>
   );
+}
+
+function timeOf(iso: string): string {
+  const d = DateTime.fromISO(iso, { zone: 'utc' }).setZone(env.studioTimeZone);
+  return d.isValid ? d.toFormat('HH:mm') : '-';
+}
+
+/** Salida aproximada "12:30–13:10"; en citas viejas, el fin del turno. */
+function endRangeOf(appt: AppointmentRecord): string {
+  if (appt.durationMaxMin == null) return timeOf(appt.endAt);
+  const start = DateTime.fromISO(appt.startAt, { zone: 'utc' }).setZone(env.studioTimeZone);
+  const { min, max } = apptDurations(appt);
+  const a = start.plus({ minutes: min }).toFormat('HH:mm');
+  const b = start.plus({ minutes: max }).toFormat('HH:mm');
+  return a === b ? a : `${a} – ${b}`;
 }
 
 function Info({ label, value }: { label: string; value: string }) {
@@ -548,6 +635,15 @@ const styles = StyleSheet.create({
     borderColor: colors.borderGoldSoft,
     gap: spacing.md,
     ...shadow.soft,
+  },
+  apptCardFocus: { borderColor: colors.gold, borderWidth: 2 },
+  dayNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  dayNavBtn: { minHeight: 40, paddingHorizontal: 14 },
+  dayNavTitle: {
+    fontFamily: typography.fontFamily.sansBold,
+    fontSize: typography.size.md,
+    color: colors.cacao,
+    textTransform: 'capitalize',
   },
   cardActions: {
     gap: spacing.sm,

@@ -1,12 +1,12 @@
 import React from 'react';
-import { ActivityIndicator, Alert, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import * as Clipboard from 'expo-clipboard';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
 import { getAppointment, getStudioConfig } from '@/features/booking/api';
 import { AREA_LABELS } from '@/features/catalog/types';
+import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLocationCard';
 import { Row, endRange, toStudio, ui } from '@/features/cart/ui';
 import { formatMoney } from '@/lib/format';
 import { colors, radius, spacing, typography } from '@/theme/theme';
@@ -75,30 +75,7 @@ export default function BookingSuccessScreen() {
         <Row label="Saldo a pagar en el salón" value={formatMoney(Math.max(0, appt.priceTotal - deposit))} strong accent />
       </View>
 
-      {loc && (loc.exactAddress || loc.mapsUrl) ? (
-        <View style={[ui.card, ui.cardAccent, { marginBottom: spacing.md }]}>
-          <Text style={ui.cardTitle}>Ubicación del salón</Text>
-          {!!loc.exactAddress && <Text style={ui.text}>{loc.exactAddress}</Text>}
-          {!!loc.arrivalReference && <Text style={ui.helper}>Referencia: {loc.arrivalReference}</Text>}
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            {!!loc.mapsUrl && (
-              <Button title="Abrir en Maps" onPress={() => void Linking.openURL(loc.mapsUrl)} style={{ flex: 1 }} />
-            )}
-            {!!loc.exactAddress && (
-              <Button
-                title="Copiar dirección"
-                variant="secondary"
-                onPress={async () => {
-                  await Clipboard.setStringAsync(loc.exactAddress);
-                  Alert.alert('Copiado', 'Dirección copiada al portapapeles.');
-                }}
-                style={{ flex: 1 }}
-              />
-            )}
-          </View>
-          <Text style={ui.helper}>Solo tú ves esta dirección. Si tu comprobante es rechazado, se ocultará.</Text>
-        </View>
-      ) : null}
+      {hasSalonLocation(loc) ? <SalonLocationCard loc={loc} /> : null}
 
       {!!studioQuery.data?.punctualityPolicy && (
         <View style={[ui.card, { marginBottom: spacing.md, backgroundColor: colors.warningBg }]}>

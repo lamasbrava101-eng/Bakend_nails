@@ -4,7 +4,14 @@ import type { StudioConfigRecord } from '../types/index.js';
 
 function toPublicStudioConfig(config: StudioConfigRecord) {
   // Seguridad: no exponer ubicación exacta ni enlace de Maps en respuestas públicas
-  const { exactAddress: _exactAddress, arrivalReference: _arrivalReference, mapsUrl: _mapsUrl, ...publicConfig } = config;
+  const {
+    exactAddress: _exactAddress,
+    arrivalReference: _arrivalReference,
+    mapsUrl: _mapsUrl,
+    salonLat: _salonLat,
+    salonLng: _salonLng,
+    ...publicConfig
+  } = config;
   return publicConfig;
 }
 

@@ -6,6 +6,7 @@ import type {
   CartQuoteResult,
   NailLength,
   QuoteResult,
+  ServiceArea,
   ServiceCategory,
   EffectType,
 } from './types';
@@ -23,10 +24,14 @@ export interface CreateServicePayload {
   description?: string | null;
   imageUrl?: string | null;
   basePrice: number;
-  baseDurationMin: number;
+  /** Compatibilidad: con el rango basta durationMinMin/durationMaxMin. */
+  baseDurationMin?: number;
   removalPrice?: number;
   removalDurationMin?: number;
   active?: boolean;
+  area?: ServiceArea;
+  durationMinMin?: number;
+  durationMaxMin?: number;
 }
 
 export interface CreateEffectPayload {
@@ -48,6 +53,9 @@ export interface UpdateServicePayload {
   removalPrice?: number;
   removalDurationMin?: number;
   active?: boolean;
+  area?: ServiceArea;
+  durationMinMin?: number;
+  durationMaxMin?: number;
 }
 
 export async function getServices(options?: { includeInactive?: boolean }): Promise<CatalogService[]> {

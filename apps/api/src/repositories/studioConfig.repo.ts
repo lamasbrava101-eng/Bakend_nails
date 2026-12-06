@@ -46,6 +46,8 @@ function toData(cfg: StudioConfigRecord): Prisma.StudioConfigUncheckedCreateInpu
     exactAddress: cfg.exactAddress,
     arrivalReference: cfg.arrivalReference,
     mapsUrl: cfg.mapsUrl,
+    salonLat: cfg.salonLat,
+    salonLng: cfg.salonLng,
   };
 }
 

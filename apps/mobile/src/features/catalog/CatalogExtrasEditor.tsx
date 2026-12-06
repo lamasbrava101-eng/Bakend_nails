@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/components/ui/Input';
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { ApiError } from '@/api/client';
 import { getAllEffects, getAllLengths, updateEffect, updateLength } from '@/features/catalog/api';
 import type { CatalogEffect, NailLength } from '@/features/catalog/types';
-import { formatDuration, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 function parseNumber(v: string): number {
@@ -24,17 +24,15 @@ function EffectRow({ effect, onSaved }: { effect: CatalogEffect; onSaved: () => 
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(effect.name);
   const [price, setPrice] = useState(String(effect.price));
-  const [duration, setDuration] = useState(String(effect.durationMin));
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!editing) {
-      setName(effect.name);
-      setPrice(String(effect.price));
-      setDuration(String(effect.durationMin));
-      setErr(null);
-    }
-  }, [effect, editing]);
+  // Al abrir la edición se cargan los valores vigentes (sin efecto que copie props a estado)
+  const startEdit = () => {
+    setName(effect.name);
+    setPrice(String(effect.price));
+    setErr(null);
+    setEditing(true);
+  };
 
   const mutation = useMutation({
     mutationFn: (patch: Parameters<typeof updateEffect>[1]) => updateEffect(effect.id, patch),
@@ -48,18 +46,17 @@ function EffectRow({ effect, onSaved }: { effect: CatalogEffect; onSaved: () => 
 
   const onSave = () => {
     const p = parseNumber(price);
-    const d = parseNumber(duration);
     if (!name.trim()) return setErr('Ingresa el nombre.');
     if (!Number.isFinite(p) || p < 0) return setErr('Ingresa un precio válido.');
-    if (!Number.isInteger(d) || d < 0) return setErr('Ingresa los minutos como número entero.');
-    mutation.mutate({ name: name.trim(), price: p, durationMin: d });
+    // Solo precio: la duración de la cita la define cada servicio (los minutos guardados no se tocan)
+    mutation.mutate({ name: name.trim(), price: p });
   };
 
   return (
     <View style={[styles.item, !effect.active && styles.itemInactive]}>
       <Text style={styles.itemName}>{effect.name}</Text>
       <Text style={styles.itemMeta}>
-        +{formatMoney(effect.price)} · +{formatDuration(effect.durationMin)}
+        +{formatMoney(effect.price)}
         {effect.type === 'REMOVAL' ? ' · Retiro' : ''}
         {effect.active ? '' : ' · Inactivo (no se muestra a las clientas)'}
       </Text>
@@ -68,7 +65,6 @@ function EffectRow({ effect, onSaved }: { effect: CatalogEffect; onSaved: () => 
         <View style={styles.form}>
           <Input label="Nombre" value={name} onChangeText={setName} />
           <Input label="Precio extra ($)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
-          <Input label="Tiempo adicional (minutos)" value={duration} onChangeText={setDuration} keyboardType="number-pad" />
           {!!err && <Text style={styles.error}>{err}</Text>}
           <View style={styles.row}>
             <Button title="Cancelar" variant="ghost" onPress={() => setEditing(false)} style={{ flex: 1 }} />
@@ -79,7 +75,7 @@ function EffectRow({ effect, onSaved }: { effect: CatalogEffect; onSaved: () => 
         <>
           {!!err && <Text style={styles.error}>{err}</Text>}
           <View style={styles.row}>
-            <Button title="Editar" variant="secondary" onPress={() => setEditing(true)} style={{ flex: 1 }} />
+            <Button title="Editar" variant="secondary" onPress={startEdit} style={{ flex: 1 }} />
             <Button
               title={effect.active ? 'Desactivar' : 'Activar'}
               variant={effect.active ? 'ghost' : 'primary'}
@@ -100,17 +96,14 @@ function LengthRow({ length, onSaved }: { length: NailLength; onSaved: () => Pro
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(length.label);
   const [priceMod, setPriceMod] = useState(String(length.priceModifier));
-  const [durationMod, setDurationMod] = useState(String(length.durationModifier));
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!editing) {
-      setLabel(length.label);
-      setPriceMod(String(length.priceModifier));
-      setDurationMod(String(length.durationModifier));
-      setErr(null);
-    }
-  }, [length, editing]);
+  const startEdit = () => {
+    setLabel(length.label);
+    setPriceMod(String(length.priceModifier));
+    setErr(null);
+    setEditing(true);
+  };
 
   const mutation = useMutation({
     mutationFn: (patch: Parameters<typeof updateLength>[1]) => updateLength(length.id, patch),
@@ -124,19 +117,16 @@ function LengthRow({ length, onSaved }: { length: NailLength; onSaved: () => Pro
 
   const onSave = () => {
     const p = parseNumber(priceMod);
-    const d = parseNumber(durationMod);
     if (!label.trim()) return setErr('Ingresa el nombre del largo.');
     if (!Number.isFinite(p)) return setErr('Ingresa un precio válido (puede ser 0).');
-    if (!Number.isInteger(d)) return setErr('Ingresa los minutos como número entero (puede ser 0).');
-    mutation.mutate({ label: label.trim(), priceModifier: p, durationModifier: d });
+    mutation.mutate({ label: label.trim(), priceModifier: p });
   };
 
   return (
     <View style={[styles.item, !length.active && styles.itemInactive]}>
       <Text style={styles.itemName}>{length.label} ({length.code})</Text>
       <Text style={styles.itemMeta}>
-        {length.priceModifier >= 0 ? '+' : '-'}{formatMoney(Math.abs(length.priceModifier))} ·{' '}
-        {length.durationModifier >= 0 ? '+' : '-'}{formatDuration(Math.abs(length.durationModifier))}
+        {length.priceModifier >= 0 ? '+' : '-'}{formatMoney(Math.abs(length.priceModifier))}
         {length.active ? '' : ' · Inactivo (no se muestra a las clientas)'}
       </Text>
 
@@ -144,7 +134,6 @@ function LengthRow({ length, onSaved }: { length: NailLength; onSaved: () => Pro
         <View style={styles.form}>
           <Input label="Nombre visible" value={label} onChangeText={setLabel} />
           <Input label="Precio extra sobre el servicio ($)" value={priceMod} onChangeText={setPriceMod} keyboardType="numbers-and-punctuation" />
-          <Input label="Tiempo extra (minutos)" value={durationMod} onChangeText={setDurationMod} keyboardType="numbers-and-punctuation" />
           {!!err && <Text style={styles.error}>{err}</Text>}
           <View style={styles.row}>
             <Button title="Cancelar" variant="ghost" onPress={() => setEditing(false)} style={{ flex: 1 }} />
@@ -155,7 +144,7 @@ function LengthRow({ length, onSaved }: { length: NailLength; onSaved: () => Pro
         <>
           {!!err && <Text style={styles.error}>{err}</Text>}
           <View style={styles.row}>
-            <Button title="Editar" variant="secondary" onPress={() => setEditing(true)} style={{ flex: 1 }} />
+            <Button title="Editar" variant="secondary" onPress={startEdit} style={{ flex: 1 }} />
             <Button
               title={length.active ? 'Desactivar' : 'Activar'}
               variant={length.active ? 'ghost' : 'primary'}
@@ -190,7 +179,7 @@ export function CatalogExtrasEditor() {
     <>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Efectos y adicionales existentes</Text>
-        <Text style={styles.helper}>Edita precio y tiempo, o desactiva los que ya no ofreces (no se borran de citas anteriores).</Text>
+        <Text style={styles.helper}>Edita el precio o desactiva los que ya no ofreces (no se borran de citas anteriores). Solo cambian el precio, no la duración.</Text>
         {effectsQuery.isLoading ? (
           <Text style={styles.helper}>Cargando…</Text>
         ) : effectsQuery.isError ? (
@@ -208,7 +197,7 @@ export function CatalogExtrasEditor() {
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Largos de uña</Text>
-        <Text style={styles.helper}>Precio y tiempo que se suman al servicio según el largo elegido por la clienta.</Text>
+        <Text style={styles.helper}>Precio que se suma al servicio según el largo elegido por la clienta. La duración la define cada servicio.</Text>
         {lengthsQuery.isLoading ? (
           <Text style={styles.helper}>Cargando…</Text>
         ) : lengthsQuery.isError ? (
