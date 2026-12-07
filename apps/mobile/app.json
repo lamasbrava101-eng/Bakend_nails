@@ -48,6 +48,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f6c34743-c974-41b6-8f6b-641a1464e3d8"
+      }
+    },
+    "owner": "nayelib"
   }
 }
