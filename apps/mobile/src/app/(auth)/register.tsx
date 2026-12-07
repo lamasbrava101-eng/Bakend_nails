@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { loginApi, registerApi } from '@/features/auth/api';
 import { useAuth } from '@/auth/AuthContext';
 import { ApiError } from '@/api/client';
@@ -58,7 +59,7 @@ export default function RegisterScreen() {
     <Screen contentStyle={styles.content}>
       <View style={styles.card}>
         <View style={styles.header}>
-          <Text style={styles.brand}>Nb_nails</Text>
+          <BrandLogo size="medium" />
           <Text style={styles.subtitle}>Crear cuenta</Text>
           <Text style={styles.helper}>Regístrate como clienta para cotizar y reservar tu cita.</Text>
         </View>
@@ -118,7 +119,7 @@ export default function RegisterScreen() {
 
         <Text style={styles.footerText}>
           ¿Ya tienes cuenta?{' '}
-          <Link href="/(auth)/login" style={styles.link}>
+          <Link href="/(auth)/login" dismissTo style={styles.link}>
             Inicia sesión
           </Link>
         </Text>
@@ -145,14 +146,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  brand: {
-    fontFamily: typography.fontFamily.serifBold,
-    fontSize: typography.size.xxl,
-    color: colors.cacao,
-  },
   subtitle: {
-    fontFamily: typography.fontFamily.sansSemiBold,
-    fontSize: typography.size.md,
+    fontFamily: typography.fontFamily.serifBold,
+    fontSize: typography.size.xl,
     color: colors.cacao,
   },
   helper: {

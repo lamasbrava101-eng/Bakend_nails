@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { loginApi } from '@/features/auth/api';
 import { useAuth } from '@/auth/AuthContext';
 import { ApiError } from '@/api/client';
@@ -57,10 +58,7 @@ export default function LoginScreen() {
     <Screen contentStyle={styles.content}>
       <View style={styles.card}>
         <View style={styles.header}>
-          <View style={styles.logoMark}>
-            <Text style={styles.logoMarkText}>Nb</Text>
-          </View>
-          <Text style={styles.brand}>Nb_nails</Text>
+          <BrandLogo />
           <Text style={styles.subtitle}>Iniciar sesión</Text>
         </View>
 
@@ -136,31 +134,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  logoMark: {
-    width: 88,
-    height: 88,
-    borderRadius: radius.xl,
-    marginBottom: 4,
-    backgroundColor: colors.nude,
-    borderWidth: 1,
-    borderColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoMarkText: {
-    fontFamily: typography.fontFamily.serifBold,
-    fontSize: 32,
-    color: colors.cacao,
-  },
-  brand: {
-    fontFamily: typography.fontFamily.serifBold,
-    fontSize: typography.size.xxl,
-    color: colors.cacao,
-  },
   subtitle: {
-    fontFamily: typography.fontFamily.sans,
-    fontSize: typography.size.sm,
-    color: colors.textMuted,
+    fontFamily: typography.fontFamily.serifBold,
+    fontSize: typography.size.xl,
+    color: colors.cacao,
   },
   form: {
     gap: spacing.md,
