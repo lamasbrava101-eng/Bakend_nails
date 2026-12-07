@@ -65,6 +65,8 @@ export class ApiError extends Error {
 }
 
 export const INVALID_CREDENTIALS_MESSAGE = 'Correo o contraseña incorrectos';
+export const EMAIL_IN_USE_MESSAGE =
+  'Este correo ya está registrado. Inicia sesión o usa "¿Olvidaste tu contraseña?".';
 
 /** Errores cuyo mensaje de la API ya está escrito para la usuaria (en español): se muestran tal cual. */
 const USER_FACING_CODES = new Set(['MAIL_UNAVAILABLE']);
@@ -86,6 +88,10 @@ export function translateApiMessage(message: string | undefined | null, status?:
     m.includes('solapa')
   ) {
     return 'El horario seleccionado ya no está disponible. Por favor elige otro horario.';
+  }
+  // Registro con un correo que ya tiene cuenta (409 "Email already in use")
+  if (m.includes('email already in use') || m.includes('email already registered')) {
+    return EMAIL_IN_USE_MESSAGE;
   }
   if (m.includes('outside working hours')) {
     return 'El horario seleccionado está fuera del horario de atención. Por favor elige otro horario.';

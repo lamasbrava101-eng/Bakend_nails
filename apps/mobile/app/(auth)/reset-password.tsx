@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
 import { resetPasswordApi } from '@/features/auth/api';
 import { ApiError } from '@/api/client';
@@ -112,9 +113,8 @@ export default function ResetPasswordScreen() {
             control={control}
             name="password"
             render={({ field: { onChange, onBlur, value } }) => (
-              <Input
+              <PasswordInput
                 label="Nueva contraseña"
-                secureTextEntry
                 value={value}
                 onBlur={onBlur}
                 onChangeText={onChange}
@@ -126,9 +126,8 @@ export default function ResetPasswordScreen() {
             control={control}
             name="confirmPassword"
             render={({ field: { onChange, onBlur, value } }) => (
-              <Input
+              <PasswordInput
                 label="Confirmar nueva contraseña"
-                secureTextEntry
                 value={value}
                 onBlur={onBlur}
                 onChangeText={onChange}
