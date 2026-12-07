@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "com.nbnails.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#D6A28D",
         "foregroundImage": "./assets/android-icon-foreground.png",
