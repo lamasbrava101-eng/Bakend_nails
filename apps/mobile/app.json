@@ -36,7 +36,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Nb_nails necesita acceso a tus fotos para subir el comprobante de depósito.",
-          "cameraPermission": "Nb_nails necesita acceso a la cámara para tomar la foto del comprobante."
+          "cameraPermission": "Nb_nails necesita acceso a la cámara para tomar la foto del comprobante.",
+          "microphonePermission": false
         }
       ],
       [
