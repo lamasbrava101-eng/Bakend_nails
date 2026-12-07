@@ -18,7 +18,9 @@ import { DESIGN_FIELD_LABEL, DESIGN_FIELD_PLACEHOLDER, DesignPreferenceChips } f
 import { colors, radius, spacing } from '@/theme/theme';
 
 export default function ServiceDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // "Ver carrito" regresa al carrito si vinimos de ahí (Editar); si no, lo abre encima, sin borrar este paso.
+  const openCart = () => (from === 'cart' ? router.back() : router.push('/(client)/cart' as never));
   const cart = useCart();
   const existing = cart.get(String(id));
 
@@ -92,14 +94,14 @@ export default function ServiceDetailScreen() {
         `Puedes reservar hasta ${MAX_CART_ITEMS} servicios por cita. Quita uno del carrito para agregar este.`,
         [
           { text: 'Seguir viendo', style: 'cancel' },
-          { text: 'Ver carrito', onPress: () => router.replace('/(client)/cart' as never) },
+          { text: 'Ver carrito', onPress: openCart },
         ],
       );
       return;
     }
     Alert.alert(result === 'updated' ? 'Carrito actualizado' : 'Agregado al carrito', `${service.name} · ${formatMoney(quoted.price)}`, [
       { text: 'Seguir comprando', onPress: () => router.back() },
-      { text: 'Ver carrito', onPress: () => router.replace('/(client)/cart' as never) },
+      { text: 'Ver carrito', onPress: openCart },
     ]);
   };
 

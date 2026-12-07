@@ -3,6 +3,8 @@ import { Stack } from 'expo-router';
 import { CartProvider } from '@/features/cart/CartContext';
 import { DesignUploadProvider } from '@/features/design/DesignUploadContext';
 import { ClientNoticesProvider } from '@/features/notifications/ClientNotices';
+import { HeaderBack } from '@/components/ui/HeaderBack';
+import { goToMyAppointments } from '@/lib/navigation';
 import { colors } from '@/theme/theme';
 
 export default function ClientLayout() {
@@ -27,8 +29,25 @@ export default function ClientLayout() {
             <Stack.Screen name="service/[id]" options={{ title: 'Servicio' }} />
             <Stack.Screen name="cart" options={{ title: 'Tu carrito' }} />
             <Stack.Screen name="schedule" options={{ title: 'Elige tu horario' }} />
-            <Stack.Screen name="payment/[id]" options={{ title: 'Pagar anticipo', headerBackVisible: false, gestureEnabled: false }} />
-            <Stack.Screen name="booking-success/[id]" options={{ title: 'Reserva lista', headerBackVisible: false, gestureEnabled: false }} />
+            {/* La cita ya existe: "atrás" lleva a Mis citas (no al horario, para no reservar dos veces). */}
+            <Stack.Screen
+              name="payment/[id]"
+              options={{
+                title: 'Pagar anticipo',
+                headerBackVisible: false,
+                gestureEnabled: false,
+                headerLeft: () => <HeaderBack label="Mis citas" onPress={goToMyAppointments} />,
+              }}
+            />
+            <Stack.Screen
+              name="booking-success/[id]"
+              options={{
+                title: 'Reserva lista',
+                headerBackVisible: false,
+                gestureEnabled: false,
+                headerLeft: () => <HeaderBack label="Mis citas" onPress={goToMyAppointments} />,
+              }}
+            />
           </Stack>
         </DesignUploadProvider>
       </CartProvider>

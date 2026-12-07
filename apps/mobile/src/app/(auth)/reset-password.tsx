@@ -56,7 +56,7 @@ export default function ResetPasswordScreen() {
       const res = await resetPasswordApi(values.email.trim(), values.token.trim(), values.password);
       setSuccessMessage(res.message);
       setTimeout(() => {
-        router.replace('/(auth)/login');
+        router.dismissTo('/(auth)/login');
       }, 1200);
     } catch (e) {
       if (e instanceof ApiError) {
@@ -145,7 +145,7 @@ export default function ResetPasswordScreen() {
             onPress={handleSubmit(onSubmit)}
             loading={isSubmitting}
           />
-          <Button title="Volver al inicio de sesión" variant="ghost" onPress={() => router.replace('/(auth)/login')} />
+          <Button title="Volver al inicio de sesión" variant="ghost" onPress={() => router.dismissTo('/(auth)/login')} />
         </View>
       </View>
     </Screen>

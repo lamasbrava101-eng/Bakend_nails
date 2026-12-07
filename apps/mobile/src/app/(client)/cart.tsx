@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { goToClientTab } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
@@ -36,7 +37,7 @@ export default function CartScreen() {
           <Text style={[ui.helper, { textAlign: 'center' }]}>
             Agrega hasta {MAX_CART_ITEMS} servicios desde el catálogo para reservarlos en una sola cita.
           </Text>
-          <Button title="Ir al catálogo" onPress={() => router.replace('/(client)/(tabs)/catalog' as never)} />
+          <Button title="Ir al catálogo" onPress={() => goToClientTab('catalog')} />
         </View>
       </Screen>
     );
@@ -81,7 +82,7 @@ export default function CartScreen() {
                   <View style={styles.actions}>
                     <Pressable
                       onPress={() =>
-                        router.push({ pathname: '/(client)/service/[id]', params: { id: item.serviceId } } as never)
+                        router.push({ pathname: '/(client)/service/[id]', params: { id: item.serviceId, from: 'cart' } } as never)
                       }
                     >
                       <Text style={styles.link}>Editar</Text>
@@ -100,7 +101,7 @@ export default function CartScreen() {
           <Button
             title="+ Agregar otro servicio"
             variant="secondary"
-            onPress={() => router.replace('/(client)/(tabs)/catalog' as never)}
+            onPress={() => goToClientTab('catalog')}
             style={{ marginBottom: spacing.lg }}
           />
         )}

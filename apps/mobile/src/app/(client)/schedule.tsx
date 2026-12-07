@@ -16,6 +16,7 @@ import { Chip, Row, endRange, formatRange, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { env } from '@/config/env';
 import { formatMoney } from '@/lib/format';
+import { goToClientTab } from '@/lib/navigation';
 import { colors, spacing } from '@/theme/theme';
 
 const DAYS_AHEAD = 14;
@@ -127,7 +128,7 @@ export default function ScheduleScreen() {
       <Screen scroll={false}>
         <View style={ui.card}>
           <Text style={ui.text}>Tu carrito está vacío.</Text>
-          <Button title="Ir al catálogo" onPress={() => router.replace('/(client)/(tabs)/catalog' as never)} />
+          <Button title="Ir al catálogo" onPress={() => goToClientTab('catalog')} />
         </View>
       </Screen>
     );

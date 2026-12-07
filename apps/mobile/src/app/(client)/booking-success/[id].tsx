@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
@@ -10,10 +10,12 @@ import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLo
 import { Row, endRange, toStudio, ui } from '@/features/cart/ui';
 import { formatMoney } from '@/lib/format';
 import { DesignUploadBanner } from '@/features/design/DesignUploadContext';
+import { goToClientTab, goToMyAppointments, useAndroidBack } from '@/lib/navigation';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 
 export default function BookingSuccessScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  useAndroidBack(goToMyAppointments);
   const apptQuery = useQuery({ queryKey: ['appointment', id], queryFn: () => getAppointment(String(id)) });
   const studioQuery = useQuery({ queryKey: ['studio-config'], queryFn: getStudioConfig, staleTime: 60_000 });
   const appt = apptQuery.data;
@@ -33,7 +35,7 @@ export default function BookingSuccessScreen() {
       <Screen scroll={false}>
         <View style={ui.card}>
           <Text style={ui.error}>No encontramos esta cita.</Text>
-          <Button title="Ver mis citas" onPress={() => router.replace('/(client)/(tabs)/appointments' as never)} />
+          <Button title="Ver mis citas" onPress={goToMyAppointments} />
         </View>
       </Screen>
     );
@@ -87,8 +89,8 @@ export default function BookingSuccessScreen() {
       )}
 
       <View style={{ gap: spacing.sm, marginBottom: spacing.xl }}>
-        <Button title="Ver mis citas" onPress={() => router.replace('/(client)/(tabs)/appointments' as never)} />
-        <Button title="Volver al catálogo" variant="secondary" onPress={() => router.replace('/(client)/(tabs)/catalog' as never)} />
+        <Button title="Ver mis citas" onPress={goToMyAppointments} />
+        <Button title="Volver al catálogo" variant="secondary" onPress={() => goToClientTab('catalog')} />
       </View>
     </Screen>
   );

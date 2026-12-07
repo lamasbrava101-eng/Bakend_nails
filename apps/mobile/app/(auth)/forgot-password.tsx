@@ -107,7 +107,7 @@ export default function ForgotPasswordScreen() {
               router.push(`/(auth)/reset-password${suffix}` as Href);
             }}
           />
-          <Button title="Volver al inicio de sesión" variant="ghost" onPress={() => router.replace('/(auth)/login')} />
+          <Button title="Volver al inicio de sesión" variant="ghost" onPress={() => router.dismissTo('/(auth)/login')} />
         </View>
       </View>
     </Screen>

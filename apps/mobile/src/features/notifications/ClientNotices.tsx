@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { goToClientTab } from '@/lib/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/auth/AuthContext';
 import { toStudio } from '@/features/cart/ui';
@@ -32,7 +32,7 @@ export function noticeText(n: ClientNotice): { title: string; body: string } {
 }
 
 export function openAppointment(appointmentId: string) {
-  router.push({ pathname: '/(client)/(tabs)/appointments', params: { open: appointmentId } } as never);
+  goToClientTab('appointments', { open: appointmentId });
 }
 
 /**

@@ -12,6 +12,7 @@ import { Row, endRange, toStudio, ui } from '@/features/cart/ui';
 import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
 import { DesignUploadBanner } from '@/features/design/DesignUploadContext';
+import { goToClientTab, goToMyAppointments, useAndroidBack } from '@/lib/navigation';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 
 const LEGACY_WINDOW_MS = 15 * 60_000;
@@ -48,6 +49,8 @@ async function copy(label: string, value: string) {
 export default function PaymentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
+  // La cita ya existe: el botón atrás de Android lleva a Mis citas, donde sigue "Pagar anticipo".
+  useAndroidBack(goToMyAppointments);
   const apptQuery = useQuery({ queryKey: ['appointment', id], queryFn: () => getAppointment(String(id)), staleTime: 0 });
   const studioQuery = useQuery({ queryKey: ['studio-config'], queryFn: getStudioConfig, staleTime: 60_000 });
 
@@ -128,7 +131,7 @@ export default function PaymentScreen() {
       <Screen scroll={false}>
         <View style={ui.card}>
           <Text style={ui.error}>No encontramos esta cita.</Text>
-          <Button title="Ver mis citas" onPress={() => router.replace('/(client)/(tabs)/appointments' as never)} />
+          <Button title="Ver mis citas" onPress={goToMyAppointments} />
         </View>
       </Screen>
     );
@@ -145,8 +148,8 @@ export default function PaymentScreen() {
               ? 'No recibimos el comprobante a tiempo y el horario se liberó. Puedes reservar de nuevo cuando quieras.'
               : 'Revisa el estado en Mis citas.'}
           </Text>
-          <Button title="Volver al catálogo" onPress={() => router.replace('/(client)/(tabs)/catalog' as never)} />
-          <Button title="Ver mis citas" variant="secondary" onPress={() => router.replace('/(client)/(tabs)/appointments' as never)} />
+          <Button title="Volver al catálogo" onPress={() => goToClientTab('catalog')} />
+          <Button title="Ver mis citas" variant="secondary" onPress={goToMyAppointments} />
         </View>
       </Screen>
     );

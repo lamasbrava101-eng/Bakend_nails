@@ -12,6 +12,7 @@ import { createAppointment, getAvailability, getStudioConfig, uploadVoucher } fr
 import type { AppointmentRecord, AvailabilityBlock, AvailabilityResponse, StudioConfigRecord } from '@/features/booking/types';
 import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
 import { formatDuration, formatMoney } from '@/lib/format';
+import { goToClientTab } from '@/lib/navigation';
 import { env } from '@/config/env';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 import { ApiError } from '@/api/client';
@@ -434,7 +435,7 @@ export default function BookingScreen() {
             <View style={styles.errorBox}>
               <Text style={styles.error}>{error}</Text>
               {error.includes('vuelve al catálogo') && (
-                <Button title="Volver al catálogo" variant="secondary" onPress={() => router.replace('/(client)/(tabs)/catalog' as never)} />
+                <Button title="Volver al catálogo" variant="secondary" onPress={() => goToClientTab('catalog')} />
               )}
             </View>
           )}
@@ -512,7 +513,7 @@ export default function BookingScreen() {
           <Text style={styles.helper}>
             Estado inicial: pendiente de pago/confirmación según validación del estudio. Si no se confirma a tiempo, la reserva puede expirar según las reglas del sistema.
           </Text>
-          <Button title="Volver al catálogo" onPress={() => router.replace('/(client)/(tabs)/catalog' as never)} />
+          <Button title="Volver al catálogo" onPress={() => goToClientTab('catalog')} />
         </View>
       )}
     </Screen>
