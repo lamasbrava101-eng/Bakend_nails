@@ -1,5 +1,5 @@
 /**
- * Recuperación de contraseña con correo real (Resend en producción), sin salir a la red:
+ * Recuperación de contraseña con correo real (Mailjet o Resend), sin salir a la red:
  * el fetch se reemplaza por uno falso. Código de 6 dígitos, 15 min y uso único.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -8,16 +8,18 @@ import { app, API, registerClient, resetData } from '../helpers.js';
 import { getPrisma } from '../../src/db/prisma.js';
 import { env } from '../../src/config/env.js';
 
-const MAIL_VARS = ['BREVO_API_KEY', 'RESEND_API_KEY', 'SMTP_HOST', 'MAIL_FROM', 'MAIL_FROM_NAME', 'EXPOSE_RESET_TOKEN'] as const;
+const MAIL_VARS = ['BREVO_API_KEY', 'MAILJET_API_KEY', 'MAILJET_SECRET_KEY', 'RESEND_API_KEY', 'SMTP_HOST', 'MAIL_FROM', 'MAIL_FROM_NAME', 'EXPOSE_RESET_TOKEN'] as const;
 const GENERIC = 'Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña.';
 
-type Sent = { url: string; body: Record<string, unknown> };
+type Sent = { url: string; auth: string; body: Record<string, unknown> };
 
-describe('Recuperar contraseña: correo con Resend y códigos', () => {
+describe('Recuperar contraseña: correo con Mailjet / Resend y códigos', () => {
   const saved: Record<string, string | undefined> = {};
   const savedNodeEnv = env.nodeEnv;
   let sent: Sent[];
   let resendStatus: number;
+  /** Respuesta de Mailjet; null = la de éxito. */
+  let mailjetReply: { status: number; body: unknown } | null;
 
   beforeEach(async () => {
     await resetData();
@@ -27,9 +29,18 @@ describe('Recuperar contraseña: correo con Resend y códigos', () => {
     }
     sent = [];
     resendStatus = 200;
-    // Solo se intercepta la API de Resend; supertest no usa fetch.
+    mailjetReply = null;
+    // Solo se interceptan las API de correo; supertest no usa fetch.
     vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
-      sent.push({ url: String(url), body: JSON.parse(String(init?.body ?? '{}')) });
+      const auth = new Headers(init?.headers).get('authorization') ?? '';
+      sent.push({ url: String(url), auth, body: JSON.parse(String(init?.body ?? '{}')) });
+      if (String(url).startsWith('https://api.mailjet.com/')) {
+        const reply = mailjetReply ?? {
+          status: 200,
+          body: { Messages: [{ Status: 'success', To: [{ MessageID: 1 }] }] },
+        };
+        return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'content-type': 'application/json' } });
+      }
       return new Response(
         resendStatus === 200
           ? JSON.stringify({ id: 'email_1' })
@@ -55,6 +66,92 @@ describe('Recuperar contraseña: correo con Resend y códigos', () => {
     process.env.MAIL_FROM = 'onboarding@resend.dev';
     process.env.MAIL_FROM_NAME = 'Nb_nails';
   }
+
+  function asProductionWithMailjet() {
+    env.nodeEnv = 'production';
+    process.env.MAILJET_API_KEY = ' mj_publica_falsa ';
+    process.env.MAILJET_SECRET_KEY = 'mj_secreta_falsa';
+    process.env.MAIL_FROM = 'nbnails.salon@gmail.com';
+    process.env.MAIL_FROM_NAME = 'Nb_nails';
+  }
+
+  it('producción con Mailjet: envía a cualquier clienta desde el remitente verificado y el código funciona', async () => {
+    await registerClient('clienta@test.com');
+    asProductionWithMailjet();
+    const logs = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const res = await request(app).post(`${API}/auth/forgot-password`).send({ email: 'clienta@test.com' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ message: GENERIC });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe('https://api.mailjet.com/v3.1/send');
+    expect(sent[0].auth).toBe(`Basic ${Buffer.from('mj_publica_falsa:mj_secreta_falsa').toString('base64')}`);
+    const msg = (sent[0].body.Messages as Record<string, unknown>[])[0];
+    expect(msg.From).toEqual({ Email: 'nbnails.salon@gmail.com', Name: 'Nb_nails' });
+    expect(msg.To).toEqual([{ Email: 'clienta@test.com' }]);
+    expect(String(msg.HTMLPart)).toContain('Nb_nails');
+    const code = String(msg.Subject).match(/^(\d{6}) es tu código/)?.[1];
+    expect(code).toMatch(/^\d{6}$/);
+    expect(logs.mock.calls.map((c) => c.join(' ')).join('\n')).toContain('[mailer] Correo enviado con mailjet.');
+
+    const ok = await request(app)
+      .post(`${API}/auth/reset-password`)
+      .send({ email: 'clienta@test.com', token: code, password: 'Nueva1234' });
+    expect(ok.status).toBe(200);
+  });
+
+  it('orden: Brevo → Mailjet → Resend (con Mailjet y Resend configurados se usa Mailjet)', async () => {
+    await registerClient('orden@test.com');
+    asProductionWithMailjet();
+    process.env.RESEND_API_KEY = 're_test_clave_falsa';
+    await request(app).post(`${API}/auth/forgot-password`).send({ email: 'orden@test.com' });
+    expect(sent.map((s) => s.url)).toEqual(['https://api.mailjet.com/v3.1/send']);
+
+    process.env.BREVO_API_KEY = 'xkeysib-falsa';
+    sent = [];
+    await request(app).post(`${API}/auth/forgot-password`).send({ email: 'orden@test.com' });
+    expect(sent.map((s) => s.url)).toEqual(['https://api.brevo.com/v3/smtp/email']);
+  });
+
+  it('Mailjet rechaza el envío: misma respuesta genérica y el log dice el motivo sin correos ni claves', async () => {
+    await registerClient('rechazo@test.com');
+    asProductionWithMailjet();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    // 401: claves equivocadas
+    mailjetReply = { status: 401, body: { ErrorMessage: 'API key authentication/authorization failure' } };
+    const r401 = await request(app).post(`${API}/auth/forgot-password`).send({ email: 'rechazo@test.com' });
+    // 200 con Status "error": p. ej. remitente sin verificar (Mailjet cita el correo en el error)
+    mailjetReply = {
+      status: 200,
+      body: { Messages: [{ Status: 'error', Errors: [{ ErrorMessage: 'Sender nbnails.salon@gmail.com is not validated' }] }] },
+    };
+    const rErr = await request(app).post(`${API}/auth/forgot-password`).send({ email: 'rechazo@test.com' });
+    for (const r of [r401, rErr]) {
+      expect(r.status).toBe(200);
+      expect(r.body.data).toEqual({ message: GENERIC });
+    }
+
+    const log = errors.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(log).toContain('[mailer] Falló el envío con mailjet: Mailjet respondió 401');
+    expect(log).toContain('[mailer] Falló el envío con mailjet: Mailjet no confirmó el envío');
+    expect(log).toContain('is not validated');
+    expect(log).not.toMatch(/@/);
+    expect(log).not.toContain('mj_secreta_falsa');
+    expect(log).not.toContain('mj_publica_falsa');
+  });
+
+  it('Mailjet con una sola clave: no llama a la API y el log dice que falta la otra', async () => {
+    await registerClient('unaclave@test.com');
+    env.nodeEnv = 'production';
+    process.env.MAILJET_API_KEY = 'mj_publica_falsa';
+    process.env.MAIL_FROM = 'nbnails.salon@gmail.com';
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await request(app).post(`${API}/auth/forgot-password`).send({ email: 'unaclave@test.com' });
+    expect(res.status).toBe(200);
+    expect(sent).toHaveLength(0);
+    expect(errors.mock.calls.map((c) => c.join(' ')).join('\n')).toContain('falta MAILJET_API_KEY o MAILJET_SECRET_KEY');
+  });
 
   it('producción con Resend: envía el código de 6 dígitos desde onboarding@resend.dev y no lo expone', async () => {
     await registerClient('olvido@test.com');

@@ -2,9 +2,12 @@ import nodemailer from 'nodemailer';
 
 /**
  * Envío de correos. Render (plan Free) bloquea los puertos SMTP, así que se prefieren APIs HTTPS.
- * Se usa el primer proveedor configurado: Brevo → Resend → SMTP. Sin ninguno, no se envía nada.
+ * Se usa el primer proveedor configurado: Brevo → Mailjet → Resend → SMTP. Sin ninguno, no se envía nada.
  *  - BREVO_API_KEY  + MAIL_FROM (remitente verificado en Brevo)
- *  - RESEND_API_KEY + MAIL_FROM (producción hoy: Resend). Sin dominio propio verificado,
+ *  - MAILJET_API_KEY + MAILJET_SECRET_KEY + MAIL_FROM (producción: Mailjet, plan Free 200/día).
+ *    MAIL_FROM es un correo verificado como remitente en Mailjet (p. ej. un Gmail): envía a cualquier
+ *    destinatario sin dominio propio, aunque desde @gmail.com es más probable que caiga en spam.
+ *  - RESEND_API_KEY + MAIL_FROM. Sin dominio propio verificado,
  *    MAIL_FROM=onboarding@resend.dev y Resend SOLO entrega al correo dueño de la cuenta de Resend;
  *    a cualquier otro destinatario responde 403 y el correo no sale.
  *  - SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS (solo donde SMTP no esté bloqueado)
@@ -44,6 +47,40 @@ async function sendWithBrevo(apiKey: string, mail: MailInput): Promise<void> {
   if (!res.ok) throw new Error(`Brevo respondió ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }
 
+/** Mailjet Send API v3.1: autenticación Basic con la clave de API y la clave secreta. */
+async function sendWithMailjet(apiKey: string, secretKey: string, mail: MailInput): Promise<void> {
+  if (!apiKey || !secretKey) throw new Error('falta MAILJET_API_KEY o MAILJET_SECRET_KEY (se necesitan las dos)');
+  const res = await fetch('https://api.mailjet.com/v3.1/send', {
+    method: 'POST',
+    headers: {
+      authorization: `Basic ${Buffer.from(`${apiKey}:${secretKey}`).toString('base64')}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      Messages: [
+        {
+          From: { Email: fromAddress(), Name: fromName() },
+          To: [{ Email: mail.to }],
+          Subject: mail.subject,
+          TextPart: mail.text,
+          ...(mail.html ? { HTMLPart: mail.html } : {}),
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`Mailjet respondió ${res.status}: ${body.slice(0, 300)}`);
+  // Con 200 Mailjet informa el resultado de cada mensaje en Messages[].Status
+  let status: unknown;
+  try {
+    status = (JSON.parse(body) as { Messages?: { Status?: string }[] }).Messages?.[0]?.Status;
+  } catch {
+    status = undefined;
+  }
+  if (status !== 'success') throw new Error(`Mailjet no confirmó el envío: ${body.slice(0, 300)}`);
+}
+
 async function sendWithResend(apiKey: string, mail: MailInput): Promise<void> {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -76,11 +113,13 @@ async function sendWithSmtp(mail: MailInput): Promise<boolean> {
   return true;
 }
 
-export type MailProvider = 'brevo' | 'resend' | 'smtp';
+export type MailProvider = 'brevo' | 'mailjet' | 'resend' | 'smtp';
 
 /** Proveedor que se usará (el mismo orden que `sendMail`), o null si no hay ninguno configurado. */
 export function mailProvider(): MailProvider | null {
   if (process.env.BREVO_API_KEY?.trim()) return 'brevo';
+  // Con una sola de las dos claves también se elige Mailjet: el envío falla y el log dice cuál falta
+  if (process.env.MAILJET_API_KEY?.trim() || process.env.MAILJET_SECRET_KEY?.trim()) return 'mailjet';
   if (process.env.RESEND_API_KEY?.trim()) return 'resend';
   if (process.env.SMTP_HOST?.trim()) return 'smtp';
   return null;
@@ -96,11 +135,13 @@ export async function sendMail(mail: MailInput): Promise<boolean> {
   const provider = mailProvider();
   try {
     if (provider === 'brevo') await sendWithBrevo(process.env.BREVO_API_KEY!.trim(), mail);
+    else if (provider === 'mailjet')
+      await sendWithMailjet((process.env.MAILJET_API_KEY ?? '').trim(), (process.env.MAILJET_SECRET_KEY ?? '').trim(), mail);
     else if (provider === 'resend') await sendWithResend(process.env.RESEND_API_KEY!.trim(), mail);
     else if (provider === 'smtp') await sendWithSmtp(mail);
     else {
       // eslint-disable-next-line no-console
-      console.info('[mailer] Sin proveedor de correo configurado (BREVO_API_KEY / RESEND_API_KEY / SMTP_HOST): no se envió.');
+      console.info('[mailer] Sin proveedor de correo configurado (BREVO_API_KEY / MAILJET_API_KEY / RESEND_API_KEY / SMTP_HOST): no se envió.');
       return false;
     }
     // eslint-disable-next-line no-console
