@@ -12,7 +12,8 @@ export type ErrorCode =
   | 'INSUFFICIENT_STOCK'
   | 'VOUCHER_NOT_FOUND'
   | 'STORAGE_UNAVAILABLE'
-  | 'DESIGN_LOCKED';
+  | 'DESIGN_LOCKED'
+  | 'MAIL_UNAVAILABLE';
 
 export class AppError extends Error {
   public readonly code: ErrorCode;

@@ -66,6 +66,9 @@ export class ApiError extends Error {
 
 export const INVALID_CREDENTIALS_MESSAGE = 'Correo o contraseña incorrectos';
 
+/** Errores cuyo mensaje de la API ya está escrito para la usuaria (en español): se muestran tal cual. */
+const USER_FACING_CODES = new Set(['MAIL_UNAVAILABLE']);
+
 export function translateApiMessage(message: string | undefined | null, status?: number): string {
   const raw = (message || '').trim();
   const m = raw.toLowerCase();
@@ -127,8 +130,14 @@ async function parseError(res: Response): Promise<ApiError> {
     const json = (await res.json()) as { error?: { message?: string; code?: string; details?: unknown } };
     const raw = json?.error?.message;
     const code = json?.error?.code;
+    const message =
+      code === 'INVALID_CREDENTIALS'
+        ? INVALID_CREDENTIALS_MESSAGE
+        : code && USER_FACING_CODES.has(code) && raw
+          ? raw
+          : translateApiMessage(raw, res.status);
     return new ApiError(
-      code === 'INVALID_CREDENTIALS' ? INVALID_CREDENTIALS_MESSAGE : translateApiMessage(raw, res.status),
+      message,
       res.status,
       code,
       json?.error?.details,

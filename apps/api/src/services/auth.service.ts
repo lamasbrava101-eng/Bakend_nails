@@ -4,7 +4,7 @@ import { usersRepo } from '../repositories/users.repo.js';
 import { refreshTokensRepo } from '../repositories/refreshTokens.repo.js';
 import { passwordResetTokensRepo } from '../repositories/passwordResetTokens.repo.js';
 import { signAccessToken } from '../utils/jwt.js';
-import { sendPasswordResetEmail } from '../utils/mailer.js';
+import { mailProvider, sendPasswordResetEmail } from '../utils/mailer.js';
 import type { UserRecord } from '../types/index.js';
 
 function toPublicUser(user: UserRecord) {
@@ -86,6 +86,16 @@ export const authService = {
   },
 
   async forgotPassword(email: string) {
+    const exposeToken = env.nodeEnv !== 'production' || process.env.EXPOSE_RESET_TOKEN === 'true';
+    // Sin proveedor de correo el código nunca llegaría: se avisa claro en vez de fingir que se envió.
+    // Se revisa ANTES de buscar a la usuaria, así la respuesta es igual exista o no el correo (sin enumeración).
+    if (!exposeToken && !mailProvider()) {
+      throw new AppError(
+        'MAIL_UNAVAILABLE',
+        503,
+        'No pudimos enviar el correo de recuperación en este momento. Inténtalo más tarde o escríbenos por WhatsApp.',
+      );
+    }
     const user = await usersRepo.findByEmail(email);
     // Always return generic success to avoid user enumeration
     if (!user || user.deletedAt) {
@@ -93,8 +103,9 @@ export const authService = {
     }
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 min
     const { token } = await passwordResetTokensRepo.create(user.id, expiresAt);
+    // Si el proveedor rechaza este envío (p. ej. Resend sin dominio a otro destinatario), la respuesta NO cambia:
+    // decir "falló" solo para correos registrados revelaría quién tiene cuenta. El motivo queda en el log.
     await sendPasswordResetEmail(user.email, token);
-    const exposeToken = env.nodeEnv !== 'production' || process.env.EXPOSE_RESET_TOKEN === 'true';
     return {
       message: 'Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña.',
       ...(exposeToken ? { resetToken: token } : {}),

@@ -4,7 +4,9 @@ import nodemailer from 'nodemailer';
  * Envío de correos. Render (plan Free) bloquea los puertos SMTP, así que se prefieren APIs HTTPS.
  * Se usa el primer proveedor configurado: Brevo → Resend → SMTP. Sin ninguno, no se envía nada.
  *  - BREVO_API_KEY  + MAIL_FROM (remitente verificado en Brevo)
- *  - RESEND_API_KEY + MAIL_FROM (dominio verificado en Resend)
+ *  - RESEND_API_KEY + MAIL_FROM (producción hoy: Resend). Sin dominio propio verificado,
+ *    MAIL_FROM=onboarding@resend.dev y Resend SOLO entrega al correo dueño de la cuenta de Resend;
+ *    a cualquier otro destinatario responde 403 y el correo no sale.
  *  - SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS (solo donde SMTP no esté bloqueado)
  */
 export interface MailInput {
@@ -18,11 +20,12 @@ export interface MailInput {
 const MAIL_TIMEOUT_MS = 10_000;
 
 function fromAddress(): string {
-  return process.env.MAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@nailstudio.local';
+  // trim: un espacio pegado por error en Render haría que el proveedor rechace el remitente
+  return (process.env.MAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@nailstudio.local').trim();
 }
 
 function fromName(): string {
-  return process.env.MAIL_FROM_NAME || 'Nb_nails';
+  return (process.env.MAIL_FROM_NAME || 'Nb_nails').trim();
 }
 
 async function sendWithBrevo(apiKey: string, mail: MailInput): Promise<void> {
@@ -73,25 +76,41 @@ async function sendWithSmtp(mail: MailInput): Promise<boolean> {
   return true;
 }
 
+export type MailProvider = 'brevo' | 'resend' | 'smtp';
+
+/** Proveedor que se usará (el mismo orden que `sendMail`), o null si no hay ninguno configurado. */
+export function mailProvider(): MailProvider | null {
+  if (process.env.BREVO_API_KEY?.trim()) return 'brevo';
+  if (process.env.RESEND_API_KEY?.trim()) return 'resend';
+  if (process.env.SMTP_HOST?.trim()) return 'smtp';
+  return null;
+}
+
+/** Los proveedores a veces citan correos en sus errores: el log no lleva ninguno (RN-15). */
+function redactEmails(text: string): string {
+  return text.replace(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi, '[correo]');
+}
+
 /** Devuelve true si el correo salió. Nunca lanza: un fallo de correo no debe romper la petición. */
 export async function sendMail(mail: MailInput): Promise<boolean> {
+  const provider = mailProvider();
   try {
-    if (process.env.BREVO_API_KEY) {
-      await sendWithBrevo(process.env.BREVO_API_KEY, mail);
-      return true;
+    if (provider === 'brevo') await sendWithBrevo(process.env.BREVO_API_KEY!.trim(), mail);
+    else if (provider === 'resend') await sendWithResend(process.env.RESEND_API_KEY!.trim(), mail);
+    else if (provider === 'smtp') await sendWithSmtp(mail);
+    else {
+      // eslint-disable-next-line no-console
+      console.info('[mailer] Sin proveedor de correo configurado (BREVO_API_KEY / RESEND_API_KEY / SMTP_HOST): no se envió.');
+      return false;
     }
-    if (process.env.RESEND_API_KEY) {
-      await sendWithResend(process.env.RESEND_API_KEY, mail);
-      return true;
-    }
-    if (await sendWithSmtp(mail)) return true;
     // eslint-disable-next-line no-console
-    console.info('[mailer] Sin proveedor de correo configurado (BREVO_API_KEY / RESEND_API_KEY / SMTP_HOST): no se envió.');
-    return false;
+    console.info(`[mailer] Correo enviado con ${provider}.`);
+    return true;
   } catch (e) {
-    // Sin datos de la clienta en el log (RN-15): solo el motivo técnico
+    // Sin datos de la clienta en el log (RN-15): solo el proveedor y el motivo técnico
+    const reason = e instanceof Error ? (e.name === 'TimeoutError' ? `sin respuesta en ${MAIL_TIMEOUT_MS / 1000} s` : e.message) : String(e);
     // eslint-disable-next-line no-console
-    console.error('[mailer] Falló el envío:', e instanceof Error ? e.message : e);
+    console.error(`[mailer] Falló el envío con ${provider}:`, redactEmails(reason));
     return false;
   }
 }
