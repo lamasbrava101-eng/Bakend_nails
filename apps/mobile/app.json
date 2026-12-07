@@ -10,12 +10,12 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FAF5F0"
+      "backgroundColor": "#F4E5DF"
     },
     "android": {
       "package": "com.nbnails.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FAF5F0",
+        "backgroundColor": "#D6A28D",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
