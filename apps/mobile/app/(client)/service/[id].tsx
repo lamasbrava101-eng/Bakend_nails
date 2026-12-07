@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { IconLabel } from '@/components/icons/IconLabel';
 import { getEffects, getLengths, getServices, quoteCart } from '@/features/catalog/api';
 import type { NailLengthCode } from '@/features/catalog/types';
 import { AREA_LABELS, CATEGORY_LABELS, serviceDurations } from '@/features/catalog/types';
@@ -199,7 +200,9 @@ export default function ServiceDetailScreen() {
         </View>
 
         <View style={[ui.card, { marginBottom: spacing.md }]}>
-          <Text style={ui.cardTitle}>📸 Tu diseño (opcional)</Text>
+          <IconLabel icon="camera" size={20} textStyle={ui.cardTitle}>
+            Tu diseño (opcional)
+          </IconLabel>
           <Text style={ui.helper}>
             Sube hasta {MAX_DESIGN_PHOTOS} fotos del diseño que quieres para este servicio. Tu manicurista las verá antes de tu cita.
           </Text>

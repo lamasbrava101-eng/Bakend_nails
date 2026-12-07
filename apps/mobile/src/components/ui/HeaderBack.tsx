@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import { colors, typography } from '@/theme/theme';
 
 /** Flecha "atrás" del encabezado para pantallas cuyo atrás no es la pantalla anterior (pago, reserva lista). */
@@ -12,7 +13,7 @@ export function HeaderBack({ label, onPress }: { label: string; onPress: () => v
       accessibilityLabel={`Volver a ${label}`}
       style={({ pressed }) => [styles.btn, pressed && { opacity: 0.6 }]}
     >
-      <Text style={styles.arrow}>‹</Text>
+      <GoldIcon name="back" size={22} tone="plain" color={colors.cacao} />
       <Text style={styles.label}>{label}</Text>
     </Pressable>
   );
@@ -20,6 +21,5 @@ export function HeaderBack({ label, onPress }: { label: string; onPress: () => v
 
 const styles = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 12 },
-  arrow: { fontSize: 30, lineHeight: 32, color: colors.cacao, marginTop: -2 },
   label: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
 });

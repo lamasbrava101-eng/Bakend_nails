@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import { ApiError } from '@/api/client';
 import { updateStudioConfig } from '@/features/booking/api';
 import type { OpeningHoursRecord, StudioConfigRecord } from '@/features/booking/types';
@@ -138,7 +139,7 @@ function OpeningHoursForm({ config, services }: { config: StudioConfigRecord; se
             <View key={day} style={[styles.dayRow, !r.enabled && { opacity: 0.6 }]}>
               <Pressable onPress={() => update(day, { enabled: !r.enabled })} style={styles.dayToggle}>
                 <View style={[styles.checkbox, r.enabled && styles.checkboxOn]}>
-                  {r.enabled && <Text style={styles.checkmark}>✓</Text>}
+                  {r.enabled && <GoldIcon name="check" size={14} tone="plain" color="#FFFFFF" strokeWidth={3} />}
                 </View>
                 <Text style={styles.dayLabel}>{label}</Text>
               </Pressable>
@@ -226,7 +227,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.pearl,
   },
   checkboxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  checkmark: { color: '#FFFFFF', fontFamily: typography.fontFamily.sansBold, fontSize: 13 },
   dayLabel: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.cacao },
   hoursInputs: { flex: 1, flexDirection: 'row', gap: spacing.sm },
   example: {

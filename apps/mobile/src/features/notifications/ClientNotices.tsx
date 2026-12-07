@@ -3,6 +3,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { goToClientTab } from '@/lib/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/auth/AuthContext';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import { toStudio } from '@/features/cart/ui';
 import { getNotifications } from '@/lib/appointmentNotifications';
 import { appointmentIdFromPush, registerForPushNotifications } from '@/lib/pushNotifications';
@@ -28,7 +29,7 @@ export function noticeText(n: ClientNotice): { title: string; body: string } {
   if (n.kind === 'REJECTED') return { title: 'Tu comprobante no fue aprobado.', body: 'Revisa tu cita.' };
   const start = toStudio(n.appointment.startAt);
   const when = start.isValid ? start.toFormat('ccc d LLL HH:mm') : '';
-  return { title: '🎉 ¡Tu cita fue confirmada!', body: [n.appointment.services.join(' + '), when].filter(Boolean).join(' · ') };
+  return { title: '¡Tu cita fue confirmada!', body: [n.appointment.services.join(' + '), when].filter(Boolean).join(' · ') };
 }
 
 export function openAppointment(appointmentId: string) {
@@ -125,7 +126,7 @@ export function useClientNotices(): NoticesState {
   return ctx;
 }
 
-/** Aviso flotante sobre las pestañas: se toca para abrir la cita; la ✕ lo oculta solo por ahora. */
+/** Aviso flotante sobre las pestañas: se toca para abrir la cita; la X lo oculta solo por ahora. */
 export function ClientNoticeBanner() {
   const { notices } = useClientNotices();
   const [hidden, setHidden] = useState<string[]>([]);
@@ -141,13 +142,14 @@ export function ClientNoticeBanner() {
         accessibilityRole="button"
         accessibilityLabel={`${title} ${body}. Ver cita`}
       >
+        <GoldIcon name={confirmed ? 'party' : 'bell'} size={26} tone={confirmed ? 'gold' : 'plain'} color="#8A4B12" />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.title, { color: confirmed ? '#1F6B3A' : '#8A4B12' }]}>{title}</Text>
           <Text style={styles.body}>{body}</Text>
           <Text style={styles.link}>Ver mi cita ›</Text>
         </View>
         <Pressable onPress={() => setHidden((h) => [...h, notice.id])} hitSlop={12} accessibilityLabel="Ocultar aviso">
-          <Text style={styles.close}>✕</Text>
+          <GoldIcon name="close" size={18} tone="plain" color={colors.textMuted} style={styles.close} />
         </Pressable>
       </Pressable>
     </View>
@@ -170,5 +172,5 @@ const styles = StyleSheet.create({
   title: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md },
   body: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text },
   link: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.gold, marginTop: 2 },
-  close: { fontSize: 16, color: colors.textMuted, padding: 2 },
+  close: { margin: 2 },
 });

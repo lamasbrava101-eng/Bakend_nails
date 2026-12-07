@@ -111,7 +111,7 @@ export default function CatalogScreen() {
             </Text>
             <Text style={ui.helper}>Máximo {MAX_CART_ITEMS} por cita</Text>
           </View>
-          <Button title="Ver carrito" onPress={() => router.push('/(client)/cart' as never)} />
+          <Button title="Ver carrito" icon="cart" onPress={() => router.push('/(client)/cart' as never)} />
         </View>
       )}
     </View>

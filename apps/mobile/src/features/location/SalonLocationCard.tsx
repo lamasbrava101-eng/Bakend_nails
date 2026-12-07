@@ -2,6 +2,7 @@ import React from 'react';
 import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Button } from '@/components/ui/Button';
+import { IconLabel } from '@/components/icons/IconLabel';
 import type { SalonLocation } from '@/features/booking/types';
 import { ui } from '@/features/cart/ui';
 import { colors, spacing, typography } from '@/theme/theme';
@@ -29,7 +30,9 @@ export function SalonLocationCard({ loc, note }: { loc: SalonLocation; note?: st
 
   return (
     <View style={[ui.card, ui.cardAccent, styles.card]}>
-      <Text style={styles.title}>📍 Tu cita es aquí</Text>
+      <IconLabel icon="mapPin" size={20} textStyle={styles.title}>
+        Tu cita es aquí
+      </IconLabel>
       {!!note && <Text style={ui.helper}>{note}</Text>}
       {!!loc.exactAddress && <Text style={ui.text}>{loc.exactAddress}</Text>}
       {!!loc.arrivalReference && <Text style={ui.helper}>Referencia: {loc.arrivalReference}</Text>}

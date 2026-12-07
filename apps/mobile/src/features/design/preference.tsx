@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { IconLabel } from '@/components/icons/IconLabel';
 import { Chip } from '@/features/cart/ui';
 import { colors, radius, typography } from '@/theme/theme';
 
@@ -33,11 +34,12 @@ export function DesignPreferenceChips({
 export function DesignPreferenceTag({ value }: { value?: DesignPreference | null }) {
   if (value !== 'AS_PHOTO' && value !== 'WITH_CHANGES') return null;
   const asPhoto = value === 'AS_PHOTO';
+  const color = asPhoto ? '#1F6B3A' : '#8A4B12';
   return (
     <View style={[styles.tag, asPhoto ? styles.tagAsPhoto : styles.tagChanges]}>
-      <Text style={[styles.tagText, { color: asPhoto ? '#1F6B3A' : '#8A4B12' }]}>
-        {asPhoto ? '✅ Igual a la foto' : '✏️ Con cambios'}
-      </Text>
+      <IconLabel icon={asPhoto ? 'checkCircle' : 'pencil'} size={14} tone="plain" color={color} textStyle={[styles.tagText, { color }]}>
+        {asPhoto ? 'Igual a la foto' : 'Con cambios'}
+      </IconLabel>
     </View>
   );
 }

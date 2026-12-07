@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { IconLabel } from '@/components/icons/IconLabel';
 import { typography } from '@/theme/theme';
 
 /** Visor a pantalla completa: desliza entre fotos y cierra con el botón. */
@@ -46,7 +47,9 @@ export function PhotoViewer({
             {Math.min(current + 1, photos.length)} / {photos.length}
           </Text>
           <Pressable onPress={onClose} style={styles.close} accessibilityLabel="Cerrar visor" hitSlop={12}>
-            <Text style={styles.closeText}>✕ Cerrar</Text>
+            <IconLabel icon="close" size={16} tone="plain" color="#FFFFFF" textStyle={styles.closeText}>
+              Cerrar
+            </IconLabel>
           </Pressable>
         </View>
       </View>

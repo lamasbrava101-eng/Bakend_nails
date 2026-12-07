@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import { getAppointment, getStudioConfig } from '@/features/booking/api';
 import { AREA_LABELS } from '@/features/catalog/types';
 import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLocationCard';
@@ -11,7 +12,7 @@ import { Row, endRange, toStudio, ui } from '@/features/cart/ui';
 import { formatMoney } from '@/lib/format';
 import { DesignUploadBanner } from '@/features/design/DesignUploadContext';
 import { goToClientTab, goToMyAppointments, useAndroidBack } from '@/lib/navigation';
-import { colors, radius, spacing, typography } from '@/theme/theme';
+import { colors, radius, spacing } from '@/theme/theme';
 
 export default function BookingSuccessScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +52,9 @@ export default function BookingSuccessScreen() {
   return (
     <Screen>
       <View style={styles.hero}>
-        <Text style={styles.check}>✓</Text>
+        <View style={styles.check}>
+          <GoldIcon name="check" size={34} tone="plain" color="#FFFFFF" strokeWidth={2.6} />
+        </View>
         <Text style={ui.title}>{confirmed ? '¡Cita confirmada!' : '¡Recibimos tu comprobante!'}</Text>
         <Text style={[ui.text, { textAlign: 'center' }]}>
           {confirmed
@@ -111,13 +114,8 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    lineHeight: 64,
-    fontSize: 32,
-    color: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.success,
-    overflow: 'hidden',
-    fontFamily: typography.fontFamily.sansBold,
   },
 });

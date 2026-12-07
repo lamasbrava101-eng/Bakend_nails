@@ -2,31 +2,23 @@ import React from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useAuth } from '@/auth/AuthContext';
+import { GoldIcon, type IconName } from '@/components/icons/GoldIcon';
 import { colors, typography } from '@/theme/theme';
 
-function TabIcon({ symbol, focused }: { symbol: string; focused: boolean }) {
+function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   return (
     <View
       style={{
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: 40,
+        height: 32,
+        borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: focused ? colors.nude : 'transparent',
-        borderWidth: focused ? 1 : 0,
-        borderColor: colors.gold,
       }}
     >
-      <Text
-        style={{
-          fontSize: 14,
-          color: focused ? colors.gold : colors.textSoft,
-          fontFamily: typography.fontFamily.sansBold,
-        }}
-      >
-        {symbol}
-      </Text>
+      {/* Íconos de línea dibujados con Skia: dorado con brillo si está activa, rosado suave si no. */}
+      <GoldIcon name={name} size={24} tone={focused ? 'gold' : 'soft'} />
     </View>
   );
 }
@@ -80,7 +72,7 @@ export default function ManicuristTabsLayout() {
         name="index"
         options={{
           title: 'Agenda',
-          tabBarIcon: ({ focused }) => <TabIcon symbol="☰" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="calendar" focused={focused} />,
           tabBarLabel: ({ focused }) => <TabLabel label="Agenda" focused={focused} />,
         }}
       />
@@ -88,7 +80,7 @@ export default function ManicuristTabsLayout() {
         name="clients"
         options={{
           title: 'Clientas',
-          tabBarIcon: ({ focused }) => <TabIcon symbol="◉" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="users" focused={focused} />,
           tabBarLabel: ({ focused }) => <TabLabel label="Clientas" focused={focused} />,
         }}
       />
@@ -97,7 +89,7 @@ export default function ManicuristTabsLayout() {
         options={{
           title: 'Gestión',
           href: isAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => <TabIcon symbol="✎" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="settings" focused={focused} />,
           tabBarLabel: ({ focused }) => <TabLabel label="Gestión" focused={focused} />,
         }}
       />
@@ -107,7 +99,7 @@ export default function ManicuristTabsLayout() {
           title: 'Resumen',
           // P6: solo la administradora ve el resumen de ingresos
           href: isAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => <TabIcon symbol="$" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="chart" focused={focused} />,
           tabBarLabel: ({ focused }) => <TabLabel label="Resumen" focused={focused} />,
         }}
       />

@@ -2,31 +2,23 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Text, View } from 'react-native';
 import { ClientNoticeBanner, useClientNotices } from '@/features/notifications/ClientNotices';
+import { GoldIcon, type IconName } from '@/components/icons/GoldIcon';
 import { colors, typography } from '@/theme/theme';
 
-function TabIcon({ symbol, focused }: { symbol: string; focused: boolean }) {
+function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   return (
     <View
       style={{
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: 40,
+        height: 32,
+        borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: focused ? colors.nude : 'transparent',
-        borderWidth: focused ? 1 : 0,
-        borderColor: colors.gold,
       }}
     >
-      <Text
-        style={{
-          fontSize: 14,
-          color: focused ? colors.gold : colors.textSoft,
-          fontFamily: typography.fontFamily.sansBold,
-        }}
-      >
-        {symbol}
-      </Text>
+      {/* Íconos de línea dibujados con Skia: dorado con brillo si está activa, rosado suave si no. */}
+      <GoldIcon name={name} size={24} tone={focused ? 'gold' : 'soft'} />
     </View>
   );
 }
@@ -70,7 +62,7 @@ export default function ClientTabsLayout() {
           name="index"
           options={{
             title: 'Inicio',
-            tabBarIcon: ({ focused }) => <TabIcon symbol="⌂" focused={focused} />,
+            tabBarIcon: ({ focused }) => <TabIcon name="house" focused={focused} />,
             tabBarLabel: ({ focused }) => <TabLabel label="Inicio" focused={focused} />,
           }}
         />
@@ -78,7 +70,7 @@ export default function ClientTabsLayout() {
           name="catalog"
           options={{
             title: 'Catálogo',
-            tabBarIcon: ({ focused }) => <TabIcon symbol="✦" focused={focused} />,
+            tabBarIcon: ({ focused }) => <TabIcon name="search" focused={focused} />,
             tabBarLabel: ({ focused }) => <TabLabel label="Catálogo" focused={focused} />,
           }}
         />
@@ -86,7 +78,7 @@ export default function ClientTabsLayout() {
           name="appointments"
           options={{
             title: 'Mis citas',
-            tabBarIcon: ({ focused }) => <TabIcon symbol="◷" focused={focused} />,
+            tabBarIcon: ({ focused }) => <TabIcon name="calendar" focused={focused} />,
             tabBarLabel: ({ focused }) => <TabLabel label="Citas" focused={focused} />,
             // Fase 4.7: puntito cuando hay un aviso sin ver
             tabBarBadge: unseenCount > 0 ? '' : undefined,
@@ -97,7 +89,7 @@ export default function ClientTabsLayout() {
           name="profile"
           options={{
             title: 'Perfil',
-            tabBarIcon: ({ focused }) => <TabIcon symbol="☺" focused={focused} />,
+            tabBarIcon: ({ focused }) => <TabIcon name="user" focused={focused} />,
             tabBarLabel: ({ focused }) => <TabLabel label="Perfil" focused={focused} />,
           }}
         />

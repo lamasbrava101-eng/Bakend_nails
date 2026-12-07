@@ -1,5 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { GoldIcon, type IconName } from '@/components/icons/GoldIcon';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -11,9 +12,12 @@ type Props = {
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Ícono de Skia a la izquierda del texto: dorado en botones claros, blanco en los de color. */
+  icon?: IconName;
 };
 
-export function Button({ title, onPress, variant = 'primary', loading, disabled, style }: Props) {
+export function Button({ title, onPress, variant = 'primary', loading, disabled, style, icon }: Props) {
+  const onColor = variant === 'primary' || variant === 'danger';
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -29,6 +33,11 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
     >
       {loading ? (
         <ActivityIndicator color={variant === 'secondary' || variant === 'ghost' ? colors.cacao : '#FFFFFF'} />
+      ) : icon ? (
+        <View style={styles.row}>
+          <GoldIcon name={icon} size={18} tone={onColor ? 'plain' : 'gold'} color="#FFFFFF" />
+          <Text style={[styles.text, styles[`${variant}Text` as const]]}>{title}</Text>
+        </View>
       ) : (
         <Text style={[styles.text, styles[`${variant}Text` as const]]}>{title}</Text>
       )}
@@ -62,6 +71,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderColor: 'transparent',
   },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   text: {
     fontFamily: typography.fontFamily.sansSemiBold,
     fontSize: typography.size.sm,

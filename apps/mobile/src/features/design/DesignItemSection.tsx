@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { IconLabel } from '@/components/icons/IconLabel';
 import { ApiError } from '@/api/client';
 import type { AppointmentItemRecord, AppointmentRecord } from '@/features/booking/types';
 import { colors, radius, spacing, typography } from '@/theme/theme';
@@ -22,12 +23,12 @@ export function canEditDesign(appt: AppointmentRecord): boolean {
   return new Date(appt.startAt).getTime() > Date.now();
 }
 
-/** Total de fotos del diseño en la cita (para el ícono 📸 de la agenda). */
+/** Total de fotos del diseño en la cita (para el ícono de cámara de la agenda). */
 export function designPhotoCount(appt: AppointmentRecord): number {
   return (appt.items ?? []).reduce((n, i) => n + (i.designPhotos?.length ?? 0), 0);
 }
 
-/** Solo lectura (manicurista, historial): miniaturas con visor, "✅ Igual a la foto" / "✏️ Con cambios" y la nota. */
+/** Solo lectura (manicurista, historial): miniaturas con visor, "Igual a la foto" / "Con cambios" y la nota. */
 export function DesignReadOnly({ item, size = 64 }: { item: AppointmentItemRecord; size?: number }) {
   const photos = item.designPhotos ?? [];
   if (photos.length === 0 && !item.designNote && !item.designPreference) return null;
@@ -37,7 +38,11 @@ export function DesignReadOnly({ item, size = 64 }: { item: AppointmentItemRecor
         <DesignPhotoStrip photos={photos.map((p) => ({ key: p.id, uri: p.url }))} size={size} title={item.serviceName} />
       )}
       <DesignPreferenceTag value={item.designPreference} />
-      {!!item.designNote && <Text style={styles.note}>📝 {item.designNote}</Text>}
+      {!!item.designNote && (
+        <IconLabel icon="note" size={16} style={styles.noteRow2} textStyle={styles.note}>
+          {item.designNote}
+        </IconLabel>
+      )}
     </View>
   );
 }
@@ -117,7 +122,9 @@ export function DesignItemEditor({
 
   return (
     <View style={styles.editor}>
-      <Text style={styles.title}>📸 Tu diseño (opcional)</Text>
+      <IconLabel icon="camera" size={18} textStyle={styles.title}>
+        Tu diseño (opcional)
+      </IconLabel>
       <DesignPhotoStrip
         photos={photos.map((p) => ({ key: p.id, uri: p.url, busy: removing === p.id }))}
         onAdd={(source) => void add(source)}
@@ -172,6 +179,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.pearl,
   },
   title: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
+  noteRow2: { alignItems: 'flex-start' },
   note: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
   noteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textMuted },

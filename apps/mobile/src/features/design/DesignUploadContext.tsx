@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import type { AppointmentRecord } from '@/features/booking/types';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 import { saveDesignNote, uploadDesignPhoto } from './api';
@@ -138,6 +139,7 @@ export function DesignUploadBanner({ appointmentId }: { appointmentId: string })
     <View style={[styles.box, failed > 0 && !p.running ? styles.boxError : done ? styles.boxOk : null]}>
       <View style={styles.row}>
         {p.running && <ActivityIndicator color={colors.gold} />}
+        {done && <GoldIcon name="camera" size={18} />}
         <Text style={styles.text}>
           {p.running
             ? p.photosTotal > 0
@@ -147,7 +149,7 @@ export function DesignUploadBanner({ appointmentId }: { appointmentId: string })
               ? failed === 1
                 ? 'No se pudo enviar 1 parte de tu diseño:'
                 : `No se pudieron enviar ${failed} partes de tu diseño:`
-              : '📸 Tus diseños ya los puede ver tu manicurista.'}
+              : 'Tus diseños ya los puede ver tu manicurista.'}
         </Text>
       </View>
       {!p.running && failed > 0 && (

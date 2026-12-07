@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { IconLabel } from '@/components/icons/IconLabel';
 import { useAuth } from '@/auth/AuthContext';
 import { approveAppointment, completeAppointmentWork, getStaffAppointments, getStudioConfig, rejectAppointment } from '@/features/booking/api';
 import type { AppointmentRecord } from '@/features/booking/types';
@@ -296,7 +297,9 @@ export default function AgendaScreen() {
             <Text style={styles.clientName}>{appt.clientName || 'Clienta'}</Text>
             <Text style={styles.clientMeta}>{appt.clientPhone || '-'} · {appt.clientEmail || '-'}</Text>
             {designPhotoCount(appt) > 0 && (
-              <Text style={styles.designBadge}>📸 {designPhotoCount(appt)} {designPhotoCount(appt) === 1 ? 'foto' : 'fotos'} de diseño</Text>
+              <IconLabel icon="camera" size={14} style={{ marginTop: 2 }} textStyle={styles.designBadge}>
+                {designPhotoCount(appt)} {designPhotoCount(appt) === 1 ? 'foto' : 'fotos'} de diseño
+              </IconLabel>
             )}
           </View>
           <View style={[styles.statusBadge, { backgroundColor: sc.bg, borderColor: sc.border }]}>
@@ -361,7 +364,7 @@ export default function AgendaScreen() {
 
         {appt.status === 'CONFIRMED' && (
           <View style={styles.cardActions}>
-            <Button title="Recordar por WhatsApp" variant="secondary" onPress={() => void openWhatsAppReminder(appt)} />
+            <Button title="Recordar por WhatsApp" icon="whatsapp" variant="secondary" onPress={() => void openWhatsAppReminder(appt)} />
             <Button title="Registrar trabajo realizado" onPress={() => openComplete(appt)} />
           </View>
         )}
@@ -674,7 +677,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.xs,
     color: colors.gold,
-    marginTop: 2,
   },
   statusBadge: {
     paddingHorizontal: 10,

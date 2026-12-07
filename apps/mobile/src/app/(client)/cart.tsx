@@ -5,6 +5,7 @@ import { goToClientTab } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { IconLabel } from '@/components/icons/IconLabel';
 import { getEffects, getLengths } from '@/features/catalog/api';
 import { AREA_LABELS } from '@/features/catalog/types';
 import { getStudioConfig } from '@/features/booking/api';
@@ -78,7 +79,11 @@ export default function CartScreen() {
                     <DesignPhotoStrip photos={item.designPhotos} size={48} title={item.serviceName} />
                   )}
                   {item.designPhotos.length > 0 && <DesignPreferenceTag value={item.designPreference} />}
-                  {!!item.designNote && <Text style={ui.helper}>📝 {item.designNote}</Text>}
+                  {!!item.designNote && (
+                    <IconLabel icon="note" size={14} style={{ alignItems: 'flex-start' }} textStyle={ui.helper}>
+                      {item.designNote}
+                    </IconLabel>
+                  )}
                   <View style={styles.actions}>
                     <Pressable
                       onPress={() =>

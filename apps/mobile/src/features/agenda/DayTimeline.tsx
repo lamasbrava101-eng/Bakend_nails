@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AppointmentStatus } from '@/features/booking/types';
 import { formatDuration } from '@/lib/format';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 import { apptServices, type TimelineLayout } from './timeline';
 import { designPhotoCount } from '@/features/design/DesignItemSection';
@@ -81,10 +82,17 @@ export function DayTimeline({
                   selected && styles.blockSelected,
                 ]}
               >
-                <Text style={[styles.blockTitle, { color: c.text }]} numberOfLines={1}>
-                  {b.start.toFormat('HH:mm')} · {b.appt.clientName || 'Clienta'}
-                  {designPhotoCount(b.appt) > 0 ? ` · 📸 ${designPhotoCount(b.appt)}` : ''}
-                </Text>
+                <View style={styles.titleRow}>
+                  <Text style={[styles.blockTitle, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>
+                    {b.start.toFormat('HH:mm')} · {b.appt.clientName || 'Clienta'}
+                  </Text>
+                  {designPhotoCount(b.appt) > 0 && (
+                    <>
+                      <GoldIcon name="camera" size={13} tone="plain" color={c.text} />
+                      <Text style={[styles.blockTitle, { color: c.text }]}>{designPhotoCount(b.appt)}</Text>
+                    </>
+                  )}
+                </View>
                 {serviceH >= 40 && (
                   <Text style={[styles.blockText, { color: c.text }]} numberOfLines={1}>
                     {apptServices(b.appt)}
@@ -160,6 +168,7 @@ const styles = StyleSheet.create({
   blockWrap: { position: 'absolute', left: LABEL_W + 4, right: 6 },
   block: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 4, overflow: 'hidden' },
   blockSelected: { borderWidth: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   blockTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: 12 },
   blockText: { fontFamily: typography.fontFamily.sans, fontSize: 11 },
   buffer: {

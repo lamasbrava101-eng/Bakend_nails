@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
+import { GoldIcon } from '@/components/icons/GoldIcon';
 import { colors, radius, spacing, typography } from '@/theme/theme';
 import { PhotoViewer } from './PhotoViewer';
 import { MAX_DESIGN_PHOTOS } from './photos';
@@ -44,7 +45,7 @@ export function DesignPhotoStrip({
                 {p.uri ? (
                   <Image source={{ uri: p.uri }} style={{ width: size, height: size }} resizeMode="cover" />
                 ) : (
-                  <Text style={styles.missing}>📷</Text>
+                  <GoldIcon name="camera" size={Math.round(size * 0.4)} tone="soft" />
                 )}
                 {p.busy && (
                   <View style={styles.busy}>
@@ -59,7 +60,7 @@ export function DesignPhotoStrip({
                   hitSlop={10}
                   accessibilityLabel="Quitar foto"
                 >
-                  <Text style={styles.removeText}>✕</Text>
+                  <GoldIcon name="close" size={12} tone="plain" color="#FFFFFF" strokeWidth={3} />
                 </Pressable>
               )}
             </View>
@@ -73,8 +74,8 @@ export function DesignPhotoStrip({
       )}
       {canAdd && (
         <View style={styles.buttons}>
-          <Button title="Galería" variant="secondary" onPress={() => onAdd?.('library')} disabled={adding} style={{ flex: 1 }} />
-          <Button title="Cámara" variant="secondary" onPress={() => onAdd?.('camera')} disabled={adding} style={{ flex: 1 }} />
+          <Button title="Galería" icon="image" variant="secondary" onPress={() => onAdd?.('library')} disabled={adding} style={{ flex: 1 }} />
+          <Button title="Cámara" icon="camera" variant="secondary" onPress={() => onAdd?.('camera')} disabled={adding} style={{ flex: 1 }} />
         </View>
       )}
       {onAdd && !canAdd && <Text style={styles.helper}>Máximo {MAX_DESIGN_PHOTOS} fotos por servicio.</Text>}
@@ -109,8 +110,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#fff',
   },
-  removeText: { color: '#fff', fontSize: 12, fontFamily: typography.fontFamily.sansBold },
-  missing: { fontSize: 22 },
   buttons: { flexDirection: 'row', gap: spacing.sm },
   helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted },
 });
