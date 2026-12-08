@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Link, router, type Href } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
@@ -98,19 +98,24 @@ export default function LoginScreen() {
           <Button title={isSubmitting ? 'Ingresando...' : 'Ingresar'} onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
         </View>
 
-        <Text style={styles.footerText}>
-          ¿Olvidaste tu contraseña?{' '}
-          <Link href="/(auth)/forgot-password" style={styles.link}>
-            Recuperarla
+        {/* Enlaces como botones propios (no texto anidado): área táctil completa en Android */}
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>¿Olvidaste tu contraseña?</Text>
+          <Link href="/(auth)/forgot-password" asChild>
+            <Pressable hitSlop={8} accessibilityRole="link" style={({ pressed }) => [styles.linkBtn, pressed && styles.linkPressed]}>
+              <Text style={styles.link}>Recuperarla</Text>
+            </Pressable>
           </Link>
-        </Text>
+        </View>
 
-        <Text style={styles.footerText}>
-          ¿No tienes cuenta?{' '}
-          <Link href="/(auth)/register" style={styles.link}>
-            Regístrate
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>¿No tienes cuenta?</Text>
+          <Link href="/(auth)/register" asChild>
+            <Pressable hitSlop={8} accessibilityRole="link" style={({ pressed }) => [styles.linkBtn, pressed && styles.linkPressed]}>
+              <Text style={styles.link}>Regístrate</Text>
+            </Pressable>
           </Link>
-        </Text>
+        </View>
       </View>
     </Screen>
   );
@@ -153,9 +158,25 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
   },
+  footerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    columnGap: 6,
+  },
+  linkBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  linkPressed: {
+    opacity: 0.6,
+  },
   link: {
     color: colors.cacao,
     fontFamily: typography.fontFamily.sansSemiBold,
+    fontSize: typography.size.sm,
     textDecorationLine: 'underline',
   },
 });

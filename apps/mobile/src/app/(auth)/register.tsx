@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Link, router, type Href } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
@@ -117,12 +117,15 @@ export default function RegisterScreen() {
           />
         </View>
 
-        <Text style={styles.footerText}>
-          ¿Ya tienes cuenta?{' '}
-          <Link href="/(auth)/login" dismissTo style={styles.link}>
-            Inicia sesión
+        {/* Enlace como botón propio (no texto anidado): área táctil completa en Android */}
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>¿Ya tienes cuenta?</Text>
+          <Link href="/(auth)/login" dismissTo asChild>
+            <Pressable hitSlop={8} accessibilityRole="link" style={({ pressed }) => [styles.linkBtn, pressed && styles.linkPressed]}>
+              <Text style={styles.link}>Inicia sesión</Text>
+            </Pressable>
           </Link>
-        </Text>
+        </View>
       </View>
     </Screen>
   );
@@ -172,9 +175,25 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
   },
+  footerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    columnGap: 6,
+  },
+  linkBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  linkPressed: {
+    opacity: 0.6,
+  },
   link: {
     color: colors.cacao,
     fontFamily: typography.fontFamily.sansSemiBold,
+    fontSize: typography.size.sm,
     textDecorationLine: 'underline',
   },
 });

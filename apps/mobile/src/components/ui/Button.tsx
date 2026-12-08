@@ -36,7 +36,7 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
       ) : icon ? (
         <View style={styles.row}>
           <GoldIcon name={icon} size={18} tone={onColor ? 'plain' : 'gold'} color="#FFFFFF" />
-          <Text style={[styles.text, styles[`${variant}Text` as const]]}>{title}</Text>
+          <Text style={[styles.text, styles.textInRow, styles[`${variant}Text` as const]]}>{title}</Text>
         </View>
       ) : (
         <Text style={[styles.text, styles[`${variant}Text` as const]]}>{title}</Text>
@@ -71,10 +71,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderColor: 'transparent',
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, maxWidth: '100%' },
+  // Sin numberOfLines ni ancho fijo: con letra grande del sistema el texto baja de línea y el botón crece
   text: {
     fontFamily: typography.fontFamily.sansSemiBold,
     fontSize: typography.size.sm,
+    textAlign: 'center',
+    maxWidth: '100%',
+  },
+  textInRow: {
+    flexShrink: 1,
   },
   primaryText: {
     color: '#FFFFFF',
