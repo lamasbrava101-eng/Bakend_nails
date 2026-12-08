@@ -47,10 +47,6 @@ export const agendaStyles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 20,
   },
-  logoutBtn: {
-    minHeight: 36,
-    paddingHorizontal: 10,
-  },
   filtersRow: {
     flexDirection: 'row',
     gap: spacing.sm,

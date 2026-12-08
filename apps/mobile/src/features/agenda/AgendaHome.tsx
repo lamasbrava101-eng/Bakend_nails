@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Pressable, RefreshControl, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
@@ -24,7 +24,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 
 /** Pestaña Agenda del staff: calendario del mes (tocar un día abre la pantalla del día), Próximas y Todas. */
 export function AgendaHome() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const [filter, setFilter] = useState<FilterKey>('calendar');
   const [selectedDay, setSelectedDay] = useState(todayIso);
   const { appointmentsQuery, studioQuery, appointments, lengthLabelMap, effectNameMap } = useAgendaData();
@@ -51,20 +51,6 @@ export function AgendaHome() {
     setSelectedDay(dayForMonth(month, todayIso()));
   };
 
-  const onLogout = () => {
-    Alert.alert('Cerrar sesión', '¿Deseas salir de tu cuenta?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Salir',
-        style: 'destructive',
-        onPress: async () => {
-          await signOut();
-          router.replace('/(auth)/login');
-        },
-      },
-    ]);
-  };
-
   return (
     <>
       <Screen
@@ -79,7 +65,7 @@ export function AgendaHome() {
               <Text style={styles.title}>Agenda</Text>
               <Text style={styles.subtitle}>Toca un día del calendario para ver sus citas.</Text>
             </View>
-            <Button title="Salir" variant="ghost" onPress={onLogout} style={styles.logoutBtn} />
+            {/* Cerrar sesión ahora está en la pestaña «Mi cuenta» */}
           </View>
         </View>
 

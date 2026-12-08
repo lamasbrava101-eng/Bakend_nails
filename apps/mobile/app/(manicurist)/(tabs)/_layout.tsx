@@ -103,6 +103,15 @@ export default function ManicuristTabsLayout() {
           tabBarLabel: ({ focused }) => <TabLabel label="Finanzas" focused={focused} />,
         }}
       />
+      <Tabs.Screen
+        name="account"
+        options={{
+          title: 'Mi cuenta',
+          // Administradora y Manicurista: datos de la cuenta y cerrar sesión
+          tabBarIcon: ({ focused }) => <TabIcon name="user" focused={focused} />,
+          tabBarLabel: ({ focused }) => <TabLabel label="Mi cuenta" focused={focused} />,
+        }}
+      />
     </Tabs>
   );
 }
