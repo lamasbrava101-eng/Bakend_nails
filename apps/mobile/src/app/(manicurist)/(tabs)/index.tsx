@@ -12,6 +12,8 @@ import { approveAppointment, completeAppointmentWork, getStaffAppointments, getS
 import type { AppointmentRecord } from '@/features/booking/types';
 import { getEffects, getLengths } from '@/features/catalog/api';
 import { DayTimeline } from '@/features/agenda/DayTimeline';
+import { MonthCalendar, STATUS_DOT } from '@/features/agenda/MonthCalendar';
+import { CALENDAR_STATUSES, type CalendarStatus, buildDayMarks, dayForMonth, isDayOff, studioDateOf } from '@/features/agenda/calendar';
 import { DesignReadOnly, designPhotoCount } from '@/features/design/DesignItemSection';
 import { apptDurations, apptServices, buildTimeline } from '@/features/agenda/timeline';
 import { AREA_LABELS } from '@/features/catalog/types';
@@ -21,9 +23,10 @@ import { formatMoney } from '@/lib/format';
 import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
 
 type FilterKey = 'day' | 'upcoming' | 'all';
+type DayView = 'list' | 'timeline';
 
 const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: 'day', label: 'Día' },
+  { key: 'day', label: 'Calendario' },
   { key: 'upcoming', label: 'Próximas' },
   { key: 'all', label: 'Todas' },
 ];
@@ -83,8 +86,18 @@ function formatDateLine(appt: AppointmentRecord): string {
 }
 
 function isOnDay(appt: AppointmentRecord, dayIso: string): boolean {
-  return DateTime.fromISO(appt.startAt, { zone: 'utc' }).setZone(env.studioTimeZone).toISODate() === dayIso;
+  return studioDateOf(appt.startAt) === dayIso;
 }
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const SECTION_TITLES: Record<CalendarStatus, string> = {
+  PENDING_PAYMENT: 'Por confirmar',
+  CONFIRMED: 'Confirmadas',
+  COMPLETED: 'Completadas',
+};
 
 function isUpcoming(appt: AppointmentRecord): boolean {
   const start = DateTime.fromISO(appt.startAt, { zone: 'utc' }).setZone(env.studioTimeZone);
@@ -98,6 +111,9 @@ export default function AgendaScreen() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<FilterKey>('day');
   const [day, setDay] = useState(todayIso);
+  const [dayView, setDayView] = useState<DayView>('list');
+  /** Tarjetas abiertas/cerradas a mano; sin entrada: "Por confirmar" abierta, el resto cerrada. */
+  const [openCards, setOpenCards] = useState<Record<string, boolean>>({});
   const [focusId, setFocusId] = useState<string | null>(null);
   const [selectedAppt, setSelectedAppt] = useState<AppointmentRecord | null>(null);
   const [workNotes, setWorkNotes] = useState('');
@@ -158,9 +174,34 @@ export default function AgendaScreen() {
     [day, appointments, studioQuery.data],
   );
   const dayLabel = DateTime.fromISO(day, { zone: env.studioTimeZone }).setLocale('es');
-  const moveDay = (delta: number) => {
-    setDay(dayLabel.plus({ days: delta }).toISODate()!);
+  const today = todayIso();
+  const dayMarks = useMemo(() => buildDayMarks(appointments), [appointments]);
+  const studioConfig = studioQuery.data;
+  const dayIsOff = useMemo(() => (iso: string) => isDayOff(iso, studioConfig), [studioConfig]);
+
+  /** Citas del día elegido agrupadas por estado (canceladas y expiradas no salen en el calendario). */
+  const daySections = useMemo(() => {
+    const ofDay = appointments.filter((a) => isOnDay(a, day)).sort((a, b) => a.startAt.localeCompare(b.startAt));
+    return CALENDAR_STATUSES.map((status) => ({ status, items: ofDay.filter((a) => a.status === status) })).filter(
+      (s) => s.items.length > 0,
+    );
+  }, [appointments, day]);
+
+  const selectDay = (iso: string) => {
+    setDay(iso);
     setFocusId(null);
+  };
+  const changeMonth = (delta: number) => {
+    const month = dayLabel.startOf('month').plus({ months: delta }).toISODate()!;
+    selectDay(dayForMonth(month, todayIso()));
+  };
+  const isCardOpen = (appt: AppointmentRecord) => openCards[appt.id] ?? appt.status === 'PENDING_PAYMENT';
+  const toggleCard = (appt: AppointmentRecord) => setOpenCards((prev) => ({ ...prev, [appt.id]: !isCardOpen(appt) }));
+  /** Desde la línea de tiempo: abre la cita en la lista. */
+  const openFromTimeline = (id: string) => {
+    setOpenCards((prev) => ({ ...prev, [id]: true }));
+    setFocusId(id);
+    setDayView('list');
   };
 
   const completeMutation = useMutation({
@@ -283,7 +324,9 @@ export default function AgendaScreen() {
     }
   };
 
-  const renderAppointment = (appt: AppointmentRecord) => {
+  /** collapsible: tarjeta del calendario, con resumen (hora, clienta, servicios, fotos) que se abre al tocarla. */
+  const renderAppointment = (appt: AppointmentRecord, collapsible = false) => {
+    const open = !collapsible || isCardOpen(appt);
     const sc = statusColors(appt.status);
     const lengthLabel = lengthLabelMap.get(appt.length) || appt.length;
     const addonNames = (appt.effectIds || []).map((id) => effectNameMap.get(id)).filter(Boolean) as string[];
@@ -292,6 +335,34 @@ export default function AgendaScreen() {
 
     return (
       <View key={appt.id} style={[styles.apptCard, focusId === appt.id && styles.apptCardFocus]}>
+        {collapsible && (
+          <Pressable
+            onPress={() => toggleCard(appt)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityHint={open ? 'Oculta el detalle de la cita' : 'Muestra el detalle de la cita'}
+            style={({ pressed }) => [styles.apptHeader, pressed && { opacity: 0.7 }]}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.apptTime}>{formatShift(appt)}</Text>
+              <Text style={styles.clientName}>{appt.clientName || 'Clienta'}</Text>
+              <Text style={styles.clientMeta}>{apptServices(appt)}</Text>
+              {designPhotoCount(appt) > 0 && (
+                <IconLabel icon="camera" size={14} style={{ marginTop: 2 }} textStyle={styles.designBadge}>
+                  {designPhotoCount(appt)}
+                </IconLabel>
+              )}
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: spacing.sm }}>
+              <View style={[styles.statusBadge, { backgroundColor: sc.bg, borderColor: sc.border }]}>
+                <Text style={[styles.statusBadgeText, { color: sc.text }]}>{statusLabel(appt.status)}</Text>
+              </View>
+              <Text style={styles.toggleText}>{open ? 'Ocultar' : 'Ver detalle'}</Text>
+            </View>
+          </Pressable>
+        )}
+        {collapsible && open && <Text style={styles.clientMeta}>{appt.clientPhone || '-'} · {appt.clientEmail || '-'}</Text>}
+        {!collapsible && (
         <View style={styles.apptHeader}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.clientName}>{appt.clientName || 'Clienta'}</Text>
@@ -306,7 +377,10 @@ export default function AgendaScreen() {
             <Text style={[styles.statusBadgeText, { color: sc.text }]}>{statusLabel(appt.status)}</Text>
           </View>
         </View>
+        )}
 
+        {open && (
+        <>
         <View style={styles.infoGrid}>
           <Info label={hasItems ? 'Servicios' : 'Servicio'} value={apptServices(appt)} />
           <Info label="Fecha" value={formatDateLine(appt)} />
@@ -368,6 +442,8 @@ export default function AgendaScreen() {
             <Button title="Registrar trabajo realizado" onPress={() => openComplete(appt)} />
           </View>
         )}
+        </>
+        )}
       </View>
     );
   };
@@ -402,39 +478,97 @@ export default function AgendaScreen() {
         </View>
 
         {filter === 'day' && (
-          <View style={styles.dayNav}>
-            <Button title="‹" variant="secondary" onPress={() => moveDay(-1)} style={styles.dayNavBtn} />
-            <Pressable style={{ flex: 1, alignItems: 'center' }} onPress={() => { setDay(todayIso()); setFocusId(null); }}>
-              <Text style={styles.dayNavTitle}>{day === todayIso() ? 'Hoy' : dayLabel.toFormat("cccc d 'de' LLLL")}</Text>
-              <Text style={styles.helper}>
-                {timeline.isOpen
-                  ? `Atención ${timeline.dayStart.toFormat('HH:mm')}–${timeline.dayEnd.toFormat('HH:mm')}`
-                  : 'Día sin horario de atención'}
-              </Text>
-            </Pressable>
-            <Button title="›" variant="secondary" onPress={() => moveDay(1)} style={styles.dayNavBtn} />
-          </View>
+          <>
+            <MonthCalendar
+              month={day}
+              selected={day}
+              today={today}
+              marks={dayMarks}
+              isDayOff={dayIsOff}
+              onSelectDay={selectDay}
+              onChangeMonth={changeMonth}
+            />
+            <View style={styles.dayHeader}>
+              <Pressable style={{ flex: 1 }} onPress={() => selectDay(todayIso())} accessibilityRole="button" accessibilityHint="Vuelve a hoy">
+                <Text style={styles.dayNavTitle}>
+                  {day === today ? `Hoy, ${dayLabel.toFormat("cccc d 'de' LLLL")}` : capitalize(dayLabel.toFormat("cccc d 'de' LLLL"))}
+                </Text>
+                <Text style={styles.helper}>
+                  {dayIsOff(day)
+                    ? 'Día sin atención'
+                    : timeline.isOpen
+                      ? `Atención ${timeline.dayStart.toFormat('HH:mm')}–${timeline.dayEnd.toFormat('HH:mm')}`
+                      : 'Día sin horario de atención'}
+                </Text>
+              </Pressable>
+            </View>
+            <View style={styles.viewToggle}>
+              {(['list', 'timeline'] as const).map((v) => {
+                const active = dayView === v;
+                return (
+                  <Pressable
+                    key={v}
+                    onPress={() => setDayView(v)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[styles.viewToggleBtn, active && styles.viewToggleBtnActive]}
+                  >
+                    <Text style={[styles.viewToggleText, active && styles.viewToggleTextActive]}>
+                      {v === 'list' ? 'Lista' : 'Línea de tiempo'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
         )}
-        {filter === 'day' && !appointmentsQuery.isLoading && !appointmentsQuery.isError && (timeline.isOpen || timeline.blocks.length > 0) && (
-          <View style={{ marginBottom: spacing.lg }}>
-            <DayTimeline layout={timeline} selectedId={focusId} onSelect={(id) => setFocusId(id === focusId ? null : id)} />
-            <Text style={[styles.helper, { marginTop: spacing.sm }]}>Toca una cita para verla primero en la lista.</Text>
-          </View>
+        {filter === 'day' && dayView === 'timeline' && !appointmentsQuery.isLoading && !appointmentsQuery.isError && (
+          (timeline.isOpen || timeline.blocks.length > 0) ? (
+            <View style={{ marginBottom: spacing.xl }}>
+              <DayTimeline layout={timeline} selectedId={focusId} onSelect={openFromTimeline} />
+              <Text style={[styles.helper, { marginTop: spacing.sm }]}>Toca una cita para abrirla en la lista.</Text>
+            </View>
+          ) : (
+            <View style={styles.stateCard}>
+              <Text style={styles.helper}>No hay citas para este día.</Text>
+            </View>
+          )
         )}
 
-        {appointmentsQuery.isLoading ? (
+        {filter === 'day' && dayView === 'timeline' ? null : appointmentsQuery.isLoading ? (
           <View style={styles.stateCard}><Text style={styles.helper}>Cargando citas…</Text></View>
         ) : appointmentsQuery.isError ? (
           <View style={styles.stateCard}>
             <Text style={styles.error}>No se pudieron cargar las citas agendadas.</Text>
             <Button title="Reintentar" variant="secondary" onPress={() => void appointmentsQuery.refetch()} />
           </View>
+        ) : filter === 'day' ? (
+          daySections.length === 0 ? (
+            <View style={styles.stateCard}>
+              <Text style={styles.emptyTitle}>No hay citas para este día</Text>
+              <Text style={styles.helper}>Elige otro día en el calendario o desliza hacia abajo para actualizar.</Text>
+            </View>
+          ) : (
+            <View style={{ gap: spacing.lg, marginBottom: spacing.xl }}>
+              {daySections.map((section) => (
+                <View key={section.status} style={{ gap: spacing.md }}>
+                  <View style={styles.sectionHeader}>
+                    <View style={[styles.sectionDot, { backgroundColor: STATUS_DOT[section.status] }]} />
+                    <Text style={styles.sectionTitle}>
+                      {SECTION_TITLES[section.status]} ({section.items.length})
+                    </Text>
+                  </View>
+                  {section.items.map((a) => renderAppointment(a, true))}
+                </View>
+              ))}
+            </View>
+          )
         ) : filtered.length === 0 ? (
           <View style={styles.stateCard}>
-            <Text style={styles.helper}>{filter === 'day' ? 'No hay citas este día.' : 'No hay citas para mostrar en este filtro.'}</Text>
+            <Text style={styles.helper}>No hay citas para mostrar en este filtro.</Text>
           </View>
         ) : (
-          <View style={{ gap: spacing.md, marginBottom: spacing.xl }}>{filtered.map(renderAppointment)}</View>
+          <View style={{ gap: spacing.md, marginBottom: spacing.xl }}>{filtered.map((a) => renderAppointment(a))}</View>
         )}
       </Screen>
 
@@ -647,14 +781,29 @@ const styles = StyleSheet.create({
     ...shadow.soft,
   },
   apptCardFocus: { borderColor: colors.gold, borderWidth: 2 },
-  dayNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  dayNavBtn: { minHeight: 40, paddingHorizontal: 14 },
+  dayHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
   dayNavTitle: {
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.md,
     color: colors.cacao,
-    textTransform: 'capitalize',
   },
+  viewToggle: {
+    flexDirection: 'row',
+    backgroundColor: colors.nude,
+    borderRadius: radius.pill,
+    padding: 4,
+    marginBottom: spacing.lg,
+  },
+  viewToggleBtn: { flex: 1, minHeight: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  viewToggleBtnActive: { backgroundColor: colors.gold },
+  viewToggleText: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao, textAlign: 'center' },
+  viewToggleTextActive: { color: '#FFFFFF' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sectionDot: { width: 10, height: 10, borderRadius: 5 },
+  sectionTitle: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.lg, color: colors.cacao },
+  emptyTitle: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.lg, color: colors.cacao, textAlign: 'center' },
+  apptTime: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.gold },
+  toggleText: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.xs, color: colors.cacao, textDecorationLine: 'underline' },
   cardActions: {
     gap: spacing.sm,
   },
