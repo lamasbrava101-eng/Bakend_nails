@@ -124,6 +124,9 @@ export const cardTitleStyle = {
   textAlign: 'center',
 } as const;
 
+/** Texto centrado (bloque de arriba de cada pantalla: frase pequeña, título y descripción). */
+export const centerText = { textAlign: 'center' } as const;
+
 /** Mensaje de lista vacía: centrado. */
 export const emptyTextStyle = {
   fontFamily: typography.fontFamily.sans,

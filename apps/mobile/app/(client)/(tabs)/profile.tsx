@@ -11,7 +11,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { getMe, getTechSheet, updateMe, updateTechSheet } from '@/features/profile/api';
 import { getStudioConfig } from '@/features/booking/api';
 import { ApiError } from '@/api/client';
-import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle, centerText } from '@/theme/theme';
 import { router } from 'expo-router';
 
 const profileSchema = z.object({
@@ -161,11 +161,11 @@ export default function ProfileScreen() {
   return (
     <Screen>
       <View style={styles.headerCard}>
-        <Text style={styles.eyebrow}>{brandName}</Text>
-        <Text style={styles.title}>Mi perfil</Text>
-        <Text style={styles.subtitle}>{user?.email}</Text>
-        <Text style={styles.role}>Rol: {user?.role === 'CLIENT' ? 'Clienta' : user?.role}</Text>
-        <Text style={styles.description}>{profileDescription}</Text>
+        <Text style={[styles.eyebrow, centerText]}>{brandName}</Text>
+        <Text style={[styles.title, centerText]}>Mi perfil</Text>
+        <Text style={[styles.subtitle, centerText]}>{user?.email}</Text>
+        <Text style={[styles.role, centerText]}>Rol: {user?.role === 'CLIENT' ? 'Clienta' : user?.role}</Text>
+        <Text style={[styles.description, centerText]}>{profileDescription}</Text>
       </View>
 
       <View style={styles.card}>

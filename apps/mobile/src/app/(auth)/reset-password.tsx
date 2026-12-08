@@ -10,7 +10,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
 import { resetPasswordApi } from '@/features/auth/api';
 import { ApiError } from '@/api/client';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, centerText } from '@/theme/theme';
 
 const schema = z
   .object({
@@ -72,8 +72,8 @@ export default function ResetPasswordScreen() {
     <Screen contentStyle={styles.content}>
       <View style={styles.card}>
         <View style={styles.header}>
-          <Text style={styles.title}>Nueva contraseña</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, centerText]}>Nueva contraseña</Text>
+          <Text style={[styles.subtitle, centerText]}>
             Escribe el código de 6 dígitos que llegó a tu correo y elige tu nueva contraseña.
           </Text>
         </View>

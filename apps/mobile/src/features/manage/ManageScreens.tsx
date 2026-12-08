@@ -4,7 +4,7 @@ import { router, Stack } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { GoldIcon } from '@/components/icons/GoldIcon';
 import { useAuth } from '@/auth/AuthContext';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, centerText } from '@/theme/theme';
 import { MANAGE_SECTIONS, findManageSection } from './sections';
 
 /** Gestión es solo para la Administradora (igual que antes). */
@@ -41,9 +41,9 @@ export function ManageMenuScreen() {
     <AdminGate>
       <Screen>
         <View style={styles.hero}>
-          <Text style={styles.eyebrow}>Nb_nails · Gestión</Text>
-          <Text style={styles.title}>Catálogo y configuración</Text>
-          <Text style={styles.text}>Elige qué quieres revisar o cambiar.</Text>
+          <Text style={[styles.eyebrow, centerText]}>Nb_nails · Gestión</Text>
+          <Text style={[styles.title, centerText]}>Catálogo y configuración</Text>
+          <Text style={[styles.text, centerText]}>Elige qué quieres revisar o cambiar.</Text>
         </View>
         <View style={{ gap: spacing.md }}>
           {MANAGE_SECTIONS.map((s) => (

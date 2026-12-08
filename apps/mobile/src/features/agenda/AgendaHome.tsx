@@ -4,7 +4,7 @@ import { router, type Href } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/auth/AuthContext';
-import { colors, spacing } from '@/theme/theme';
+import { colors, spacing, centerText } from '@/theme/theme';
 import { AppointmentCard } from './AppointmentCard';
 import { MonthCalendar } from './MonthCalendar';
 import { buildDayMarks, dayForMonth, isDayOff } from './calendar';
@@ -61,9 +61,9 @@ export function AgendaHome() {
         <View style={styles.hero}>
           <View style={styles.heroTop}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>Nb_nails · {user?.role === 'ADMIN' ? 'Administración' : 'Manicurista'}</Text>
-              <Text style={styles.title}>Agenda</Text>
-              <Text style={styles.subtitle}>Toca un día del calendario para ver sus citas.</Text>
+              <Text style={[styles.eyebrow, centerText]}>Nb_nails · {user?.role === 'ADMIN' ? 'Administración' : 'Manicurista'}</Text>
+              <Text style={[styles.title, centerText]}>Agenda</Text>
+              <Text style={[styles.subtitle, centerText]}>Toca un día del calendario para ver sus citas.</Text>
             </View>
             {/* Cerrar sesión ahora está en la pestaña «Mi cuenta» */}
           </View>

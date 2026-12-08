@@ -9,7 +9,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { env } from '@/config/env';
 import { ApiError } from '@/api/client';
 import { getCashReport, type AppointmentStatusKey } from '@/features/reports/api';
-import { colors, radius, spacing, typography, cardStyle } from '@/theme/theme';
+import { colors, radius, spacing, typography, cardStyle, centerText } from '@/theme/theme';
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, getFinance, type FinanceEntry, type FinanceKind } from './api';
 import { FinanceEntryModal } from './FinanceEntryModal';
 
@@ -95,7 +95,7 @@ export function FinanceScreen() {
         />
       }
     >
-      <Text style={styles.title}>Finanzas</Text>
+      <Text style={[styles.title, centerText]}>Finanzas</Text>
 
       <View style={styles.monthNav}>
         <Pressable accessibilityRole="button" accessibilityLabel="Mes anterior" onPress={() => setOffset((o) => o - 1)} style={styles.navButton}>

@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/auth/AuthContext';
 import { getAdminClients, getMe, type AdminClient, type AdminClientHistoryItem } from '@/features/profile/api';
-import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle, centerText } from '@/theme/theme';
 
 function fullName(c: AdminClient): string {
   const name = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
@@ -114,9 +114,9 @@ export default function ClientsScreen() {
   return (
     <Screen>
       <View style={styles.hero}>
-        <Text style={styles.eyebrow}>Administración · Clientas</Text>
-        <Text style={styles.title}>Clientas registradas</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.eyebrow, centerText]}>Administración · Clientas</Text>
+        <Text style={[styles.title, centerText]}>Clientas registradas</Text>
+        <Text style={[styles.subtitle, centerText]}>
           Consulta datos de contacto, alergias declaradas y el historial de servicios/sistemas elegidos por cada clienta.
         </Text>
       </View>

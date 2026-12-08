@@ -15,7 +15,7 @@ import { SalonLocationCard, hasSalonLocation } from '@/features/location/SalonLo
 import { AREA_LABELS } from '@/features/catalog/types';
 import { DesignItemEditor, DesignReadOnly, canEditDesign } from '@/features/design/DesignItemSection';
 import { useClientNotices } from '@/features/notifications/ClientNotices';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, centerText } from '@/theme/theme';
 
 function statusLabel(status: AppointmentRecord['status']): string {
   switch (status) {
@@ -276,9 +276,9 @@ export default function ClientAppointmentsScreen() {
         }
       >
         <View style={styles.hero}>
-          <Text style={styles.eyebrow}>Nb_nails · Mis citas</Text>
-          <Text style={styles.title}>Seguimiento de citas</Text>
-          <Text style={styles.subtitle}>Consulta tus próximas citas e historial, con detalle y estado actualizado.</Text>
+          <Text style={[styles.eyebrow, centerText]}>Nb_nails · Mis citas</Text>
+          <Text style={[styles.title, centerText]}>Seguimiento de citas</Text>
+          <Text style={[styles.subtitle, centerText]}>Consulta tus próximas citas e historial, con detalle y estado actualizado.</Text>
         </View>
 
         {appointmentsQuery.isLoading ? (

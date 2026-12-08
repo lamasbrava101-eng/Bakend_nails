@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { forgotPasswordApi } from '@/features/auth/api';
 import { ApiError } from '@/api/client';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, centerText } from '@/theme/theme';
 
 const schema = z.object({
   email: z.string().min(1, 'Ingresa tu correo').email('Correo inválido'),
@@ -55,8 +55,8 @@ export default function ForgotPasswordScreen() {
     <Screen contentStyle={styles.content}>
       <View style={styles.card}>
         <View style={styles.header}>
-          <Text style={styles.title}>Recuperar contraseña</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, centerText]}>Recuperar contraseña</Text>
+          <Text style={[styles.subtitle, centerText]}>
             Ingresa tu correo y te enviaremos un código de 6 dígitos para crear una nueva contraseña.
           </Text>
         </View>

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/auth/AuthContext';
 import { getStudioConfig } from '@/features/booking/api';
-import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle, centerText } from '@/theme/theme';
 
 export default function ClientHomeScreen() {
   const { user } = useAuth();
@@ -28,9 +28,9 @@ export default function ClientHomeScreen() {
   return (
     <Screen>
       <View style={styles.hero}>
-        <Text style={styles.eyebrow}>{brandName}</Text>
-        <Text style={styles.title}>{titleText}</Text>
-        <Text style={styles.text}>{welcomeSubtitle}</Text>
+        <Text style={[styles.eyebrow, centerText]}>{brandName}</Text>
+        <Text style={[styles.title, centerText]}>{titleText}</Text>
+        <Text style={[styles.text, centerText]}>{welcomeSubtitle}</Text>
       </View>
 
       <View style={styles.card}>

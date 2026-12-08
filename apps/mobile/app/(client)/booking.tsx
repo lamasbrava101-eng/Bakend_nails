@@ -14,7 +14,7 @@ import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
 import { formatDuration, formatMoney } from '@/lib/format';
 import { goToClientTab } from '@/lib/navigation';
 import { env } from '@/config/env';
-import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle, centerText } from '@/theme/theme';
 import { ApiError } from '@/api/client';
 
 type Step = 'slot' | 'transfer' | 'details' | 'success';
@@ -258,9 +258,9 @@ export default function BookingScreen() {
   return (
     <Screen>
       <View style={styles.stepHeader}>
-        <Text style={styles.eyebrow}>{studio.brandName || DEFAULT_STUDIO.brandName} · Reserva</Text>
-        <Text style={styles.title}>{serviceName}</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.eyebrow, centerText]}>{studio.brandName || DEFAULT_STUDIO.brandName} · Reserva</Text>
+        <Text style={[styles.title, centerText]}>{serviceName}</Text>
+        <Text style={[styles.subtitle, centerText]}>
           Duración estimada del servicio: {formatDuration(durationMin)} · Total: {formatMoney(priceTotal)}
         </Text>
       </View>

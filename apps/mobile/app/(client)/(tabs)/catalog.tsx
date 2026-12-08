@@ -10,7 +10,7 @@ import { AREA_LABELS, CATEGORY_LABELS, serviceDurations } from '@/features/catal
 import { MAX_CART_ITEMS, useCart } from '@/features/cart/CartContext';
 import { Chip, formatRange, ui } from '@/features/cart/ui';
 import { formatMoney } from '@/lib/format';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, centerText } from '@/theme/theme';
 
 type AreaFilter = ServiceArea | 'ALL';
 const AREAS: AreaFilter[] = ['ALL', 'HANDS', 'FEET'];
@@ -53,9 +53,9 @@ export default function CatalogScreen() {
         }
       >
         <View style={styles.hero}>
-          <Text style={styles.eyebrow}>Nb_nails</Text>
-          <Text style={ui.title}>Catálogo</Text>
-          <Text style={ui.text}>
+          <Text style={[styles.eyebrow, centerText]}>Nb_nails</Text>
+          <Text style={[ui.title, centerText]}>Catálogo</Text>
+          <Text style={[ui.text, centerText]}>
             Elige hasta {MAX_CART_ITEMS} servicios, personalízalos y agrégalos a tu carrito. Después eliges la hora.
           </Text>
         </View>
