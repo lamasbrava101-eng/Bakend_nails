@@ -17,7 +17,7 @@ import {
   PlusJakartaSans_700Bold,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { AuthProvider } from '@/auth/AuthContext';
-import { colors } from '@/theme/theme';
+import { colors, headerTitleStyle } from '@/theme/theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -58,7 +58,8 @@ export default function RootLayout() {
             screenOptions={{
               headerStyle: { backgroundColor: colors.background },
               headerTintColor: colors.cacao,
-              headerTitleStyle: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 22 },
+              headerTitleStyle,
+              headerTitleAlign: 'center',
               contentStyle: { backgroundColor: colors.background },
               headerShadowVisible: false,
             }}

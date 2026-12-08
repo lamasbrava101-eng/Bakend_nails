@@ -10,15 +10,15 @@ type Props = {
   color?: string;
   textStyle?: StyleProp<TextStyle>;
   style?: StyleProp<ViewStyle>;
-  numberOfLines?: number;
 };
 
 /** Ícono de Skia seguido de un texto (reemplaza los emojis al inicio de títulos y etiquetas). */
-export function IconLabel({ icon, children, size = 18, tone = 'gold', color, textStyle, style, numberOfLines }: Props) {
+/** El texto nunca se corta con «…»: si no cabe, baja de línea. */
+export function IconLabel({ icon, children, size = 18, tone = 'gold', color, textStyle, style }: Props) {
   return (
     <View style={[styles.row, style]}>
       <GoldIcon name={icon} size={size} tone={tone} color={color} />
-      <Text style={[styles.text, textStyle]} numberOfLines={numberOfLines}>
+      <Text style={[styles.text, textStyle]}>
         {children}
       </Text>
     </View>

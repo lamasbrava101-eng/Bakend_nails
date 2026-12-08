@@ -98,7 +98,7 @@ export default function CatalogScreen() {
                 onPress={() => router.push({ pathname: '/(client)/service/[id]', params: { id: s.id } } as never)}
               />
             ))}
-            {filtered.length === 0 && <Text style={ui.helper}>No hay servicios en esta sección.</Text>}
+            {filtered.length === 0 && <Text style={[ui.helper, { textAlign: 'center' }]}>No hay servicios en esta sección.</Text>}
           </View>
         )}
       </Screen>

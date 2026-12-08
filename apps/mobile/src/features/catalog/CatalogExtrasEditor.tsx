@@ -7,7 +7,7 @@ import { ApiError } from '@/api/client';
 import { getAllEffects, getAllLengths, updateEffect, updateLength } from '@/features/catalog/api';
 import type { CatalogEffect, NailLength } from '@/features/catalog/types';
 import { formatMoney } from '@/lib/format';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, spacing, typography, cardStyle } from '@/theme/theme';
 
 function parseNumber(v: string): number {
   const n = Number(String(v).replace(',', '.'));
@@ -184,7 +184,7 @@ export function EffectsListEditor() {
       ) : effectsQuery.isError ? (
         <Button title="Reintentar" variant="secondary" onPress={() => void effectsQuery.refetch()} />
       ) : effects.length === 0 ? (
-        <Text style={styles.helper}>No hay efectos registrados.</Text>
+        <Text style={[styles.helper, { textAlign: 'center' }]}>No hay efectos registrados.</Text>
       ) : (
         <View style={{ gap: spacing.md }}>
           {effects.map((e) => (
@@ -211,7 +211,7 @@ export function LengthsEditor() {
       ) : lengthsQuery.isError ? (
         <Button title="Reintentar" variant="secondary" onPress={() => void lengthsQuery.refetch()} />
       ) : lengths.length === 0 ? (
-        <Text style={styles.helper}>No hay largos registrados.</Text>
+        <Text style={[styles.helper, { textAlign: 'center' }]}>No hay largos registrados.</Text>
       ) : (
         <View style={{ gap: spacing.md }}>
           {lengths.map((l) => (
@@ -224,25 +224,19 @@ export function LengthsEditor() {
 }
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
+    ...cardStyle,
     gap: spacing.md,
-    marginBottom: spacing.lg,
-    ...shadow.soft,
   },
   cardTitle: {
     fontFamily: typography.fontFamily.serifBold,
     fontSize: typography.size.lg,
-    color: colors.cacao,
+    color: colors.cacao, textAlign: 'center',
   },
   helper: {
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.xs,
     color: colors.textMuted,
-    lineHeight: 18,
+    lineHeight: typography.lineHeight.xs,
   },
   item: {
     borderWidth: 1,

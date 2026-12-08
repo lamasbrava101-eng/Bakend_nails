@@ -181,6 +181,6 @@ const styles = StyleSheet.create({
   boxError: { backgroundColor: '#FFF7ED', borderColor: '#E6B17E' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   text: { flex: 1, fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
-  failure: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
+  failure: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: typography.lineHeight.sm },
   helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted },
 });

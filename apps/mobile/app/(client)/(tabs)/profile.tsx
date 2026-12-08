@@ -11,7 +11,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { getMe, getTechSheet, updateMe, updateTechSheet } from '@/features/profile/api';
 import { getStudioConfig } from '@/features/booking/api';
 import { ApiError } from '@/api/client';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
 import { router } from 'expo-router';
 
 const profileSchema = z.object({
@@ -283,15 +283,10 @@ const styles = StyleSheet.create({
     fontSize: typography.size.sm,
     color: colors.text,
     marginTop: spacing.sm,
-    lineHeight: 22,
+    lineHeight: typography.lineHeight.sm,
   },
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    marginBottom: spacing.lg,
+    ...cardStyle,
   },
   cardMuted: {
     backgroundColor: colors.nude,
@@ -305,13 +300,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.md,
     color: colors.cacao,
-    marginBottom: 4,
+    marginBottom: 4, textAlign: 'center', lineHeight: typography.lineHeight.md,
   },
   helper: {
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.textMuted,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   form: {
     gap: spacing.md,

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DateTime } from 'luxon';
 import { GoldIcon } from '@/components/icons/GoldIcon';
 import { env } from '@/config/env';
-import { colors, spacing, typography } from '@/theme/theme';
+import { colors, radius, spacing, typography } from '@/theme/theme';
 import { CALENDAR_STATUSES, type CalendarStatus, type DayMarks, monthGrid } from './calendar';
 
 export const STATUS_DOT: Record<CalendarStatus, string> = {
@@ -17,6 +17,9 @@ const STATUS_DOT_LABEL: Record<CalendarStatus, string> = {
   CONFIRMED: 'Confirmada',
   COMPLETED: 'Atendida',
 };
+
+/** Tope de agrandamiento de la letra en la cuadrícula: con más, 7 columnas no caben en un celular angosto. */
+const CAL_MAX_SCALE = 1.4;
 
 /** Paleta del calendario (tarjeta crema con detalles café, como el modelo de Nb_nails). */
 const CAL = {
@@ -70,7 +73,7 @@ export function MonthCalendar({ month, selected, today, marks, isDayOff, onSelec
 
         <View style={styles.row}>
           {WEEKDAYS.map((w, i) => (
-            <Text key={i} style={styles.weekday}>
+            <Text key={i} style={styles.weekday} maxFontSizeMultiplier={CAL_MAX_SCALE}>
               {w}
             </Text>
           ))}
@@ -98,7 +101,7 @@ export function MonthCalendar({ month, selected, today, marks, isDayOff, onSelec
                     .join(', ')}
                 >
                   <View style={[styles.dayCircle, isToday && styles.today, isSelected && styles.selected]}>
-                    <Text style={[styles.dayText, off && styles.dayOff, isToday && styles.todayText, isSelected && styles.selectedText]}>
+                    <Text maxFontSizeMultiplier={CAL_MAX_SCALE} style={[styles.dayText, off && styles.dayOff, isToday && styles.todayText, isSelected && styles.selectedText]}>
                       {Number(iso.slice(8, 10))}
                     </Text>
                   </View>
@@ -155,7 +158,8 @@ const styles = StyleSheet.create({
   flip: { transform: [{ scaleX: -1 }] },
   month: {
     fontFamily: typography.fontFamily.sansBold,
-    fontSize: 30,
+    fontSize: typography.size.xxl,
+    lineHeight: typography.lineHeight.xxl,
     letterSpacing: 1,
     color: CAL.month,
     textAlign: 'center',
@@ -166,15 +170,17 @@ const styles = StyleSheet.create({
     width: `${100 / 7}%`,
     textAlign: 'center',
     fontFamily: typography.fontFamily.sansBold,
-    fontSize: 13,
+    fontSize: typography.size.sm,
+    lineHeight: typography.lineHeight.sm,
     color: CAL.weekday,
     paddingVertical: 4,
   },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 2, minHeight: 48 },
-  dayCircle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  // Mínimo 36: con la letra grande del sistema el círculo crece con el número (sin pasar del ancho de la columna)
+  dayCircle: { minWidth: 36, minHeight: 36, maxWidth: '100%', paddingHorizontal: 2, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 1.5, borderColor: colors.gold, backgroundColor: '#F4E9D8' },
   selected: { backgroundColor: colors.gold, borderColor: colors.gold },
-  dayText: { fontFamily: typography.fontFamily.sans, fontSize: 15, color: CAL.number },
+  dayText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.md, lineHeight: typography.lineHeight.md, color: CAL.number, textAlign: 'center' },
   dayOff: { opacity: 0.4, textDecorationLine: 'line-through' },
   todayText: { fontFamily: typography.fontFamily.sansBold, color: CAL.weekday },
   selectedText: { color: '#FFFFFF', fontFamily: typography.fontFamily.sansBold, opacity: 1 },

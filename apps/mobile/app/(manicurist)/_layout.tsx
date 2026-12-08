@@ -1,7 +1,7 @@
 import React from 'react';
 import { router, Stack } from 'expo-router';
 import { HeaderBack } from '@/components/ui/HeaderBack';
-import { colors } from '@/theme/theme';
+import { colors, headerTitleStyle } from '@/theme/theme';
 
 /** Vuelve al calendario de la agenda (si no hay historial, lo abre). */
 function backToCalendar() {
@@ -19,7 +19,8 @@ const headerStyleOptions = {
   headerShown: true,
   headerStyle: { backgroundColor: colors.background },
   headerTintColor: colors.cacao,
-  headerTitleStyle: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 22 },
+  headerTitleStyle,
+  headerTitleAlign: 'center',
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.background },
   headerBackVisible: false,
@@ -36,7 +37,8 @@ export default function ManicuristLayout() {
           title: 'Agenda del día',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.cacao,
-          headerTitleStyle: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 22 },
+          headerTitleStyle,
+          headerTitleAlign: 'center',
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.background },
           headerBackVisible: false,

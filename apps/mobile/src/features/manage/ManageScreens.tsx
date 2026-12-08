@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.textMuted },
   title: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.xxl, color: colors.cacao, marginTop: 2 },
-  text: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, marginTop: 6, lineHeight: 22 },
+  text: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, marginTop: 6, lineHeight: typography.lineHeight.sm },
   menuCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -128,8 +128,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   menuTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.cacao },
-  menuDescription: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: 19 },
-  helperText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: 20 },
+  menuDescription: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: typography.lineHeight.sm },
+  helperText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: typography.lineHeight.sm },
   accessStateBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
   accessDeniedCard: {
     backgroundColor: colors.pearl,

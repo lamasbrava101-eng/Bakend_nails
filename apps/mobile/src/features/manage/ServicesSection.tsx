@@ -279,7 +279,7 @@ export function ServicesSection() {
         {servicesQuery.isLoading ? (
           <Text style={styles.helperText}>Cargando servicios…</Text>
         ) : managedServices.length === 0 ? (
-          <Text style={styles.helperText}>No hay servicios registrados.</Text>
+          <Text style={[styles.helperText, { textAlign: 'center' }]}>No hay servicios registrados.</Text>
         ) : (
           <View style={{ gap: spacing.md }}>
             {managedServices.map((s) => (

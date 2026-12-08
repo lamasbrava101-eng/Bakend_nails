@@ -16,7 +16,7 @@ import { ApiError } from '@/api/client';
 import { formatMoney } from '@/lib/format';
 import { DesignPhotoStrip } from '@/features/design/DesignPhotoStrip';
 import { DesignPreferenceTag } from '@/features/design/preference';
-import { colors, radius, spacing } from '@/theme/theme';
+import { colors, radius, spacing, typography } from '@/theme/theme';
 
 export default function CartScreen() {
   const cart = useCart();
@@ -64,7 +64,7 @@ export default function CartScreen() {
                   <View style={styles.thumb} />
                 )}
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={ui.cardTitle}>{item.serviceName}</Text>
+                  <Text style={[ui.cardTitle, { textAlign: 'left' }]}>{item.serviceName}</Text>
                   <Text style={ui.helper}>
                     {AREA_LABELS[item.area]}
                     {item.area === 'HANDS' && item.length ? ` · ${lengthLabel(item.length)}` : ''}
@@ -158,5 +158,5 @@ const styles = StyleSheet.create({
   itemCard: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.nude },
   actions: { flexDirection: 'row', gap: spacing.lg, marginTop: 4 },
-  link: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: colors.gold },
+  link: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, lineHeight: typography.lineHeight.sm, color: colors.gold },
 });

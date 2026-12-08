@@ -292,14 +292,14 @@ export default function ClientAppointmentsScreen() {
           <>
             <Text style={styles.sectionTitle}>Próximas citas</Text>
             {upcoming.length === 0 ? (
-              <View style={styles.stateCard}><Text style={styles.helper}>No tienes citas próximas.</Text></View>
+              <View style={styles.stateCard}><Text style={[styles.helper, { textAlign: 'center' }]}>No tienes citas próximas.</Text></View>
             ) : (
               <View style={styles.list}>{upcoming.map(renderCard)}</View>
             )}
 
             <Text style={styles.sectionTitle}>Historial de citas</Text>
             {history.length === 0 ? (
-              <View style={[styles.stateCard, { marginBottom: spacing.xl }]}><Text style={styles.helper}>Aún no tienes historial de citas.</Text></View>
+              <View style={[styles.stateCard, { marginBottom: spacing.xl }]}><Text style={[styles.helper, { textAlign: 'center' }]}>Aún no tienes historial de citas.</Text></View>
             ) : (
               <View style={[styles.list, { marginBottom: spacing.xl }]}>{history.map(renderCard)}</View>
             )}
@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.textMuted },
   title: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.xxl, color: colors.cacao, marginTop: 2 },
-  subtitle: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, marginTop: 4, lineHeight: 20 },
+  subtitle: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, marginTop: 4, lineHeight: typography.lineHeight.sm },
   sectionTitle: {
     fontFamily: typography.fontFamily.serifBold,
     fontSize: typography.size.xl,
@@ -469,8 +469,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.lg,
   },
-  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: 20 },
-  error: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.dangerDark, lineHeight: 20 },
+  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: typography.lineHeight.sm },
+  error: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.dangerDark, lineHeight: typography.lineHeight.sm },
   apptCard: {
     backgroundColor: colors.pearl,
     borderRadius: radius.lg,
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
   itemName: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
   itemPrice: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1 },
-  statusBadgeText: { fontFamily: typography.fontFamily.sansBold, fontSize: 11 },
+  statusBadgeText: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.xxs, lineHeight: typography.lineHeight.xxs, textAlign: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   modalCard: {
     maxHeight: '88%',
@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
   },
   locationTitle: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.lg, color: colors.cacao },
   locationLabel: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.xs, color: colors.cacao },
-  locationText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
+  locationText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: typography.lineHeight.sm },
   rowBtns: { flexDirection: 'row', gap: spacing.sm },
   workBox: {
     backgroundColor: '#EEF3FF',
@@ -538,7 +538,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   workTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: '#2F4DA3' },
-  workText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
+  workText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: typography.lineHeight.sm },
   cancelBox: {
     backgroundColor: '#FFF7ED',
     borderRadius: radius.md,

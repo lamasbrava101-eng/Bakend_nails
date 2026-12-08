@@ -207,15 +207,17 @@ function OpeningHoursForm({ config, services }: { config: StudioConfigRecord; se
 const styles = StyleSheet.create({
   card: { marginBottom: spacing.lg, gap: spacing.md },
   label: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
+  // Con la letra grande del sistema, las horas bajan debajo del día en vez de cortar «Miércoles»
   dayRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
     paddingVertical: 4,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderGoldSoft,
   },
-  dayToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 118 },
+  dayToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 118, minHeight: 44 },
   checkbox: {
     width: 22,
     height: 22,
@@ -227,8 +229,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.pearl,
   },
   checkboxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  dayLabel: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.cacao },
-  hoursInputs: { flex: 1, flexDirection: 'row', gap: spacing.sm },
+  dayLabel: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, lineHeight: typography.lineHeight.sm, color: colors.cacao },
+  hoursInputs: { flexGrow: 1, flexBasis: 160, minWidth: 160, flexDirection: 'row', gap: spacing.sm },
   example: {
     backgroundColor: colors.cream,
     borderRadius: radius.md,

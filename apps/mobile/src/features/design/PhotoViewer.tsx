@@ -42,7 +42,7 @@ export function PhotoViewer({
           ))}
         </ScrollView>
         <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-          <Text style={styles.counter} numberOfLines={1}>
+          <Text style={styles.counter}>
             {title ? `${title} · ` : ''}
             {Math.min(current + 1, photos.length)} / {photos.length}
           </Text>
@@ -71,8 +71,8 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  counter: { flex: 1, color: '#fff', fontFamily: typography.fontFamily.sansSemiBold, fontSize: 15 },
+  counter: { flex: 1, color: '#fff', fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.md, lineHeight: typography.lineHeight.md },
   close: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
-  closeText: { color: '#fff', fontFamily: typography.fontFamily.sansBold, fontSize: 15 },
+  closeText: { color: '#fff', fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, lineHeight: typography.lineHeight.md },
   missing: { color: '#ddd', textAlign: 'center', fontFamily: typography.fontFamily.sans },
 });

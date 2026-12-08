@@ -110,7 +110,7 @@ export function AgendaHome() {
           </View>
         ) : listed.length === 0 ? (
           <View style={styles.stateCard}>
-            <Text style={styles.helper}>No hay citas para mostrar en este filtro.</Text>
+            <Text style={[styles.helper, { textAlign: 'center' }]}>No hay citas para mostrar en este filtro.</Text>
           </View>
         ) : (
           <View style={{ gap: spacing.md, marginBottom: spacing.xl }}>

@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.xl, color: colors.cacao },
   label: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.cacao },
-  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: 20 },
+  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: typography.lineHeight.sm },
   error: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.dangerDark },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {

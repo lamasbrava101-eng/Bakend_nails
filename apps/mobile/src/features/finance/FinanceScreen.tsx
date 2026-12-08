@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { Screen } from '@/components/ui/Screen';
@@ -9,7 +9,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { env } from '@/config/env';
 import { ApiError } from '@/api/client';
 import { getCashReport, type AppointmentStatusKey } from '@/features/reports/api';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, spacing, typography, cardStyle } from '@/theme/theme';
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, getFinance, type FinanceEntry, type FinanceKind } from './api';
 import { FinanceEntryModal } from './FinanceEntryModal';
 
@@ -50,6 +50,9 @@ export function FinanceScreen() {
   const [offset, setOffset] = useState(0);
   const [modal, setModal] = useState<ModalState>(null);
   const range = useMemo(() => monthRange(offset), [offset]);
+  // Ingresos y Egresos una debajo de otra con la letra del sistema agrandada o en un celular angosto
+  const { fontScale, width } = useWindowDimensions();
+  const stackCards = fontScale > 1.15 || width < 360;
 
   const query = useQuery({
     queryKey: ['finance', range.from, range.to],
@@ -126,7 +129,7 @@ export function FinanceScreen() {
       ) : (
         <>
           {/* Tarjetas grandes */}
-          <View style={styles.row}>
+          <View style={stackCards ? styles.stack : styles.row}>
             <BigCard icon="wallet" label="Ingresos" amount={data.income.total} />
             <BigCard icon="cart" label="Egresos" amount={data.expenses.total} />
           </View>
@@ -171,12 +174,12 @@ export function FinanceScreen() {
                   <>
                     <View style={{ flex: 1 }}>
                       <View style={styles.itemTitleRow}>
-                        <Text style={styles.itemTitle} numberOfLines={1}>
+                        <Text style={styles.itemTitle}>
                           {i.clientName || (walkIn ? 'Clienta' : 'Cita')}
                         </Text>
                         {walkIn && <Text style={styles.badge}>Sin cita</Text>}
                       </View>
-                      <Text style={styles.itemMeta} numberOfLines={2}>
+                      <Text style={styles.itemMeta}>
                         {shortDate(i.date)}
                         {i.description ? ` · ${i.description}` : ''}
                       </Text>
@@ -236,11 +239,11 @@ export function FinanceScreen() {
                 >
                   <View style={{ flex: 1 }}>
                     {/* Primero lo que se compró; los egresos guardados antes no lo tienen y muestran la categoría */}
-                    <Text style={styles.itemTitle} numberOfLines={2}>
+                    <Text style={styles.itemTitle}>
                       {e.itemName ?? (e.category ? CATEGORY_LABEL[e.category] : 'Egreso')}
                       {e.quantity ? ` × ${e.quantity}` : ''}
                     </Text>
-                    <Text style={styles.itemMeta} numberOfLines={2}>
+                    <Text style={styles.itemMeta}>
                       {e.itemName && e.category ? `${CATEGORY_LABEL[e.category]} · ` : ''}
                       {shortDate(e.date)}
                       {e.storeName ? ` · ${e.storeName}` : ''}
@@ -295,7 +298,7 @@ function BigCard({ icon, label, amount }: { icon: IconName; label: string; amoun
         <GoldIcon name={icon} size={20} />
         <Text style={styles.amountLabel}>{label}</Text>
       </View>
-      <Text style={styles.bigAmount} adjustsFontSizeToFit numberOfLines={1}>
+      <Text style={styles.bigAmount}>
         {money(amount)}
       </Text>
     </View>
@@ -318,21 +321,16 @@ const styles = StyleSheet.create({
   },
   navButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   navDisabled: { opacity: 0.3 },
-  navText: { fontSize: 26, color: colors.gold, fontFamily: typography.fontFamily.sansBold },
+  navText: { fontSize: typography.size.xxl, lineHeight: typography.lineHeight.xxl, color: colors.gold, fontFamily: typography.fontFamily.sansBold },
   monthLabel: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.lg, color: colors.cacao },
   row: { flexDirection: 'row', gap: spacing.md },
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    ...shadow.soft,
+    ...cardStyle,
   },
-  bigCard: { flex: 1 },
+  bigCard: { flex: 1, alignItems: 'center' },
+  stack: { flexDirection: 'column' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  bigAmount: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.xxl, color: colors.cacao, marginTop: spacing.sm },
+  bigAmount: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.xxl, lineHeight: typography.lineHeight.xxl, color: colors.cacao, marginTop: spacing.sm, textAlign: 'center' },
   balanceCard: { borderWidth: 1.5 },
   balancePositive: { borderColor: colors.success, backgroundColor: colors.successBg },
   balanceNegative: { borderColor: colors.danger, backgroundColor: '#FDECEC' },
@@ -340,10 +338,10 @@ const styles = StyleSheet.create({
   depositAmount: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.xl, color: colors.cacao, marginVertical: spacing.xs },
   amountLabel: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.textMuted },
   amount: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.hero, marginVertical: spacing.xs },
-  cardTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.cacao, marginBottom: spacing.sm },
+  cardTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.cacao, marginBottom: spacing.sm, textAlign: 'center', lineHeight: typography.lineHeight.md, },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   sectionTotal: { fontFamily: typography.fontFamily.serifBold, fontSize: typography.size.lg, color: colors.cacao },
-  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textSoft, lineHeight: 20 },
+  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textSoft, lineHeight: typography.lineHeight.sm },
   empty: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textSoft, textAlign: 'center', paddingVertical: spacing.md },
   note: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textSoft, marginVertical: spacing.sm, paddingHorizontal: spacing.xs },
   item: {
@@ -357,9 +355,9 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.6 },
   itemTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  itemTitle: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao, flexShrink: 1 },
-  itemMeta: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textSoft, marginTop: 2 },
-  itemAmount: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
+  itemTitle: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, lineHeight: typography.lineHeight.sm, color: colors.cacao, flexShrink: 1 },
+  itemMeta: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, lineHeight: typography.lineHeight.xs, color: colors.textSoft, marginTop: 2 },
+  itemAmount: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, lineHeight: typography.lineHeight.sm, color: colors.cacao, flexShrink: 0 },
   badge: {
     fontFamily: typography.fontFamily.sansMedium,
     fontSize: typography.size.xs,

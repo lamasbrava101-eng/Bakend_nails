@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/auth/AuthContext';
 import { getStudioConfig } from '@/features/booking/api';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
 
 export default function ClientHomeScreen() {
   const { user } = useAuth();
@@ -74,15 +74,10 @@ const styles = StyleSheet.create({
     fontSize: typography.size.sm,
     color: colors.text,
     marginTop: spacing.sm,
-    lineHeight: 22,
+    lineHeight: typography.lineHeight.sm,
   },
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    marginBottom: spacing.md,
+    ...cardStyle,
     gap: 6,
   },
   cardMuted: {
@@ -98,12 +93,12 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.md,
     color: colors.cacao,
-    marginBottom: 2,
+    marginBottom: 2, textAlign: 'center', lineHeight: typography.lineHeight.md,
   },
   cardText: {
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 22,
+    lineHeight: typography.lineHeight.sm,
   },
 });

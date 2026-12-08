@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { AppointmentStatus } from '@/features/booking/types';
 import { formatDuration } from '@/lib/format';
 import { GoldIcon } from '@/components/icons/GoldIcon';
@@ -27,7 +27,11 @@ export function DayTimeline({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const height = Math.max(layout.totalMin * PX_PER_MIN, 120);
+  // Con la letra grande del sistema cada minuto ocupa más alto: el texto de cada bloque baja de línea sin cortarse.
+  const { fontScale } = useWindowDimensions();
+  const scale = Math.max(1, fontScale);
+  const px = PX_PER_MIN * scale;
+  const height = Math.max(layout.totalMin * px, 120 * scale);
   return (
     <View>
       <View style={styles.legend}>
@@ -42,7 +46,7 @@ export function DayTimeline({
 
       <View style={[styles.track, { height }]}>
         {layout.hours.map((h) => {
-          const top = h.diff(layout.dayStart, 'minutes').minutes * PX_PER_MIN;
+          const top = h.diff(layout.dayStart, 'minutes').minutes * px;
           return (
             <View key={h.toISO()} style={[styles.hourRow, { top }]}>
               <Text style={styles.hourLabel}>{h.toFormat('HH:mm')}</Text>
@@ -54,10 +58,10 @@ export function DayTimeline({
         {layout.gaps.map((g) => (
           <View
             key={`gap-${g.offsetMin}`}
-            style={[styles.gap, { top: g.offsetMin * PX_PER_MIN + 2, height: g.lengthMin * PX_PER_MIN - 4 }]}
+            style={[styles.gap, { top: g.offsetMin * px + 2, minHeight: g.lengthMin * px - 4 }]}
           >
             {g.lengthMin * PX_PER_MIN >= 26 && (
-              <Text style={styles.gapText} numberOfLines={1}>
+              <Text style={styles.gapText}>
                 Libre {g.start.toFormat('HH:mm')}–{g.end.toFormat('HH:mm')} · {formatDuration(g.lengthMin)}
               </Text>
             )}
@@ -66,24 +70,24 @@ export function DayTimeline({
 
         {layout.blocks.map((b) => {
           const c = TIMELINE_COLORS[b.appt.status] ?? TIMELINE_COLORS.COMPLETED!;
-          const serviceH = b.serviceMin * PX_PER_MIN;
-          const bufferH = b.bufferMin * PX_PER_MIN;
+          const serviceH = b.serviceMin * px;
+          const bufferH = b.bufferMin * px;
           const selected = selectedId === b.appt.id;
           return (
             <Pressable
               key={b.appt.id}
               onPress={() => onSelect(b.appt.id)}
-              style={[styles.blockWrap, { top: b.offsetMin * PX_PER_MIN, height: serviceH + bufferH }]}
+              style={[styles.blockWrap, { top: b.offsetMin * px, minHeight: serviceH + bufferH }, selected && styles.blockWrapSelected]}
             >
               <View
                 style={[
                   styles.block,
-                  { height: serviceH, backgroundColor: c.bg, borderColor: selected ? colors.cacao : c.border },
+                  { minHeight: serviceH, backgroundColor: c.bg, borderColor: selected ? colors.cacao : c.border },
                   selected && styles.blockSelected,
                 ]}
               >
                 <View style={styles.titleRow}>
-                  <Text style={[styles.blockTitle, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>
+                  <Text style={[styles.blockTitle, { color: c.text, flexShrink: 1 }]}>
                     {b.start.toFormat('HH:mm')} · {b.appt.clientName || 'Clienta'}
                   </Text>
                   {designPhotoCount(b.appt) > 0 && (
@@ -93,13 +97,13 @@ export function DayTimeline({
                     </>
                   )}
                 </View>
-                {serviceH >= 40 && (
-                  <Text style={[styles.blockText, { color: c.text }]} numberOfLines={1}>
+                {serviceH >= 40 * scale && (
+                  <Text style={[styles.blockText, { color: c.text }]}>
                     {apptServices(b.appt)}
                   </Text>
                 )}
-                {serviceH >= 58 && (
-                  <Text style={[styles.blockText, { color: c.text }]} numberOfLines={1}>
+                {serviceH >= 58 * scale && (
+                  <Text style={[styles.blockText, { color: c.text }]}>
                     Sale {b.endEarliest.toFormat('HH:mm')}
                     {b.endEarliest.equals(b.endLatest) ? '' : `–${b.endLatest.toFormat('HH:mm')}`} · reservado hasta{' '}
                     {b.reservedUntil.toFormat('HH:mm')}
@@ -108,7 +112,7 @@ export function DayTimeline({
               </View>
               {bufferH > 0 && (
                 <View style={[styles.buffer, { height: bufferH, borderColor: c.border }]}>
-                  {bufferH >= 14 && <Text style={styles.bufferText}>limpieza</Text>}
+                  {bufferH >= 14 * scale && <Text style={styles.bufferText}>limpieza</Text>}
                 </View>
               )}
             </Pressable>
@@ -149,7 +153,8 @@ const styles = StyleSheet.create({
     paddingLeft: 6,
     marginTop: -1,
     fontFamily: typography.fontFamily.sansMedium,
-    fontSize: 11,
+    fontSize: typography.size.xxs,
+    lineHeight: typography.lineHeight.xxs,
     color: colors.textMuted,
   },
   hourLine: { flex: 1, height: 1, backgroundColor: colors.borderGoldSoft },
@@ -164,13 +169,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  gapText: { fontFamily: typography.fontFamily.sans, fontSize: 11, color: colors.textMuted },
+  gapText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xxs, lineHeight: typography.lineHeight.xxs, color: colors.textMuted },
   blockWrap: { position: 'absolute', left: LABEL_W + 4, right: 6 },
-  block: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 4, overflow: 'hidden' },
+  // Si un bloque crece por la letra grande, el elegido queda por encima del siguiente
+  blockWrapSelected: { zIndex: 2, elevation: 2 },
+  block: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 4 },
   blockSelected: { borderWidth: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  blockTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: 12 },
-  blockText: { fontFamily: typography.fontFamily.sans, fontSize: 11 },
+  blockTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.xs, lineHeight: typography.lineHeight.xs },
+  blockText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xxs, lineHeight: typography.lineHeight.xxs },
   buffer: {
     borderWidth: 1,
     borderTopWidth: 0,
@@ -181,5 +188,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bufferText: { fontFamily: typography.fontFamily.sans, fontSize: 10, color: colors.textMuted },
+  bufferText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xxs, lineHeight: typography.lineHeight.xxs, color: colors.textMuted },
 });

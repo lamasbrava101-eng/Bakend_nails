@@ -5,7 +5,7 @@ import { DesignUploadProvider } from '@/features/design/DesignUploadContext';
 import { ClientNoticesProvider } from '@/features/notifications/ClientNotices';
 import { HeaderBack } from '@/components/ui/HeaderBack';
 import { goToMyAppointments } from '@/lib/navigation';
-import { colors } from '@/theme/theme';
+import { colors, headerTitleStyle } from '@/theme/theme';
 
 export default function ClientLayout() {
   return (
@@ -18,7 +18,8 @@ export default function ClientLayout() {
             screenOptions={{
               headerStyle: { backgroundColor: colors.background },
               headerTintColor: colors.cacao,
-              headerTitleStyle: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 22 },
+              headerTitleStyle,
+              headerTitleAlign: 'center',
               contentStyle: { backgroundColor: colors.background },
               headerShadowVisible: false,
             }}

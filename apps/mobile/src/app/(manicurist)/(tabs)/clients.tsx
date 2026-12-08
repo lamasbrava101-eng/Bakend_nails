@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/auth/AuthContext';
 import { getAdminClients, getMe, type AdminClient, type AdminClientHistoryItem } from '@/features/profile/api';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
 
 function fullName(c: AdminClient): string {
   const name = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
@@ -137,7 +137,7 @@ export default function ClientsScreen() {
       ) : clientsQuery.isError ? (
         <View style={styles.card}><Text style={styles.error}>No se pudo cargar la lista de clientas.</Text></View>
       ) : filtered.length === 0 ? (
-        <View style={styles.card}><Text style={styles.helper}>No se encontraron clientas.</Text></View>
+        <View style={styles.card}><Text style={[styles.helper, { textAlign: 'center' }]}>No se encontraron clientas.</Text></View>
       ) : (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Listado</Text>
@@ -244,27 +244,22 @@ const styles = StyleSheet.create({
     fontSize: typography.size.sm,
     color: colors.text,
     marginTop: 6,
-    lineHeight: 22,
+    lineHeight: typography.lineHeight.sm,
   },
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    marginBottom: spacing.lg,
+    ...cardStyle,
     gap: spacing.sm,
   },
   cardTitle: {
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.md,
-    color: colors.cacao,
+    color: colors.cacao, textAlign: 'center', lineHeight: typography.lineHeight.md,
   },
   helper: {
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.textMuted,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   error: {
     color: colors.dangerDark,
@@ -305,7 +300,7 @@ const styles = StyleSheet.create({
   },
   countPillText: {
     fontFamily: typography.fontFamily.sansSemiBold,
-    fontSize: 12,
+    fontSize: typography.size.xs,
     color: colors.cacao,
   },
   detailCard: {
@@ -354,7 +349,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   statsRow: {
     flexDirection: 'row',
@@ -416,7 +411,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontFamily: typography.fontFamily.sansSemiBold,
-    fontSize: 11,
+    fontSize: typography.size.xxs,
     color: colors.cacao,
   },
   historyService: {
@@ -428,7 +423,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   workNoteBox: {
     marginTop: 4,
@@ -446,7 +441,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   deniedCard: {
     backgroundColor: colors.pearl,

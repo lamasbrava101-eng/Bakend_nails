@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
   noteRow2: { alignItems: 'flex-start' },
-  note: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: 20 },
+  note: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.text, lineHeight: typography.lineHeight.sm },
   noteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textMuted },
   error: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.dangerDark },

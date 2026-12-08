@@ -319,7 +319,7 @@ function BlockedForm({ cfg }: { cfg: StudioConfigRecord }) {
             <Button title="Agregar fecha" variant="secondary" onPress={addBlockedDate} style={{ alignSelf: 'flex-end', marginBottom: 2 }} />
           </View>
           {blockedDates.length === 0 ? (
-            <Text style={styles.helperText}>No hay fechas bloqueadas.</Text>
+            <Text style={[styles.helperText, { textAlign: 'center' }]}>No hay fechas bloqueadas.</Text>
           ) : (
             <View style={{ gap: 8 }}>
               {blockedDates.map((d) => (
@@ -338,7 +338,7 @@ function BlockedForm({ cfg }: { cfg: StudioConfigRecord }) {
           {!/^\d{4}-\d{2}-\d{2}$/.test(day) ? (
             <Text style={styles.helperText}>Ingresa una fecha válida para ver y bloquear/habilitar los turnos configurados.</Text>
           ) : shifts.length === 0 ? (
-            <Text style={styles.helperText}>No hay turnos configurados. Agrégalos en «Turnos de la reserva web».</Text>
+            <Text style={[styles.helperText, { textAlign: 'center' }]}>No hay turnos configurados. Agrégalos en «Turnos de la reserva web».</Text>
           ) : (
             <View style={{ gap: 8 }}>
               {shifts.map((s) => {

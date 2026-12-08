@@ -7,7 +7,7 @@ export const agendaStyles = StyleSheet.create({
     fontFamily: typography.fontFamily.sansMedium,
     fontSize: typography.size.sm,
     color: '#8A4B12',
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   voucherImage: {
     width: '100%',
@@ -45,7 +45,7 @@ export const agendaStyles = StyleSheet.create({
     fontSize: typography.size.sm,
     color: colors.text,
     marginTop: 4,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   filtersRow: {
     flexDirection: 'row',
@@ -87,13 +87,13 @@ export const agendaStyles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.textMuted,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   error: {
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.dangerDark,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   apptCard: {
     backgroundColor: colors.pearl,
@@ -180,7 +180,7 @@ export const agendaStyles = StyleSheet.create({
   },
   statusBadgeText: {
     fontFamily: typography.fontFamily.sansBold,
-    fontSize: 11,
+    fontSize: typography.size.xxs,
   },
   infoGrid: {
     gap: 6,
@@ -225,7 +225,7 @@ export const agendaStyles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   modalBackdrop: {
     flex: 1,

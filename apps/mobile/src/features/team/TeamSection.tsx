@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { GoldIcon } from '@/components/icons/GoldIcon';
 import { ApiError } from '@/api/client';
 import { env } from '@/config/env';
-import { colors, radius, spacing, typography } from '@/theme/theme';
+import { colors, radius, spacing, typography, cardStyle } from '@/theme/theme';
 import { STAFF_KEY, createStaff, getStaff, type StaffMember } from './api';
 
 const schema = z.object({
@@ -220,16 +220,11 @@ function NewManicuristModal({ onClose }: { onClose: () => void }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    marginBottom: spacing.lg,
+    ...cardStyle,
     gap: spacing.sm,
   },
-  cardTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.cacao },
-  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: 20 },
+  cardTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.md, color: colors.cacao, textAlign: 'center', lineHeight: typography.lineHeight.md, },
+  helper: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.textMuted, lineHeight: typography.lineHeight.sm },
   empty: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.md },
   error: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.sm, color: colors.dangerDark },
   member: {

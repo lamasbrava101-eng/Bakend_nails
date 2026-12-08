@@ -14,7 +14,7 @@ import { syncAppointmentReminders } from '@/lib/appointmentNotifications';
 import { formatDuration, formatMoney } from '@/lib/format';
 import { goToClientTab } from '@/lib/navigation';
 import { env } from '@/config/env';
-import { colors, radius, shadow, spacing, typography } from '@/theme/theme';
+import { colors, radius, shadow, spacing, typography, cardStyle } from '@/theme/theme';
 import { ApiError } from '@/api/client';
 
 type Step = 'slot' | 'transfer' | 'details' | 'success';
@@ -295,7 +295,7 @@ export default function BookingScreen() {
             </View>
           )}
 
-          {!loadingSlots && !dayBlocked && blocks.length === 0 && <Text style={styles.helper}>No hay turnos configurados para esta fecha.</Text>}
+          {!loadingSlots && !dayBlocked && blocks.length === 0 && <Text style={[styles.helper, { textAlign: 'center' }]}>No hay turnos configurados para esta fecha.</Text>}
 
           <View style={styles.blocksWrap}>
             {blocks.map((b) => {
@@ -574,24 +574,19 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    marginBottom: spacing.xl,
+    ...cardStyle,
     gap: spacing.md,
   },
   cardTitle: {
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.md,
-    color: colors.cacao,
+    color: colors.cacao, textAlign: 'center', lineHeight: typography.lineHeight.md,
   },
   helper: {
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.textMuted,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   label: {
     fontFamily: typography.fontFamily.sansMedium,
@@ -624,7 +619,7 @@ const styles = StyleSheet.create({
   },
   chipSub: {
     fontFamily: typography.fontFamily.sans,
-    fontSize: 11,
+    fontSize: typography.size.xxs,
     marginTop: 2,
   },
   chipTextActive: {
@@ -702,7 +697,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontFamily: typography.fontFamily.sansBold,
-    fontSize: 12,
+    fontSize: typography.size.xs,
   },
   statusBadgeTextAvailable: {
     color: '#1F6B3A',
@@ -759,7 +754,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   infoTitle: {
     fontFamily: typography.fontFamily.sansBold,
@@ -811,7 +806,7 @@ const styles = StyleSheet.create({
     color: colors.dangerDark,
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   errorBox: {
     gap: spacing.sm,
@@ -845,7 +840,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   locationLabel: {
     fontFamily: typography.fontFamily.sansBold,
@@ -856,7 +851,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   locationActions: {
     flexDirection: 'row',
@@ -880,6 +875,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
 });

@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.textMuted,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   form: {
     gap: spacing.md,

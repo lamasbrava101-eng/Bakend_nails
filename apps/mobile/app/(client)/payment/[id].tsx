@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   },
   timerUrgent: { backgroundColor: '#FDECEA', borderColor: colors.danger },
   timerLabel: { fontFamily: typography.fontFamily.sansSemiBold, fontSize: typography.size.sm, color: colors.cacao },
-  timerValue: { fontFamily: typography.fontFamily.sansBold, fontSize: 40, color: colors.cacao, letterSpacing: 2 },
+  timerValue: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.display, lineHeight: typography.lineHeight.display, color: colors.cacao, letterSpacing: 2, textAlign: 'center' },
   copyable: { textDecorationLine: 'underline' },
   copyRow: {
     flexDirection: 'row',

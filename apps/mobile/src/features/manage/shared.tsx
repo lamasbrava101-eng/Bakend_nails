@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStudioConfig, updateStudioConfig } from '@/features/booking/api';
 import type { StudioConfigRecord } from '@/features/booking/types';
 import { ApiError } from '@/api/client';
-import { colors, radius, spacing, typography } from '@/theme/theme';
+import { colors, radius, spacing, typography, cardStyle } from '@/theme/theme';
 
 export function parseNumber(v: string): number {
   const n = Number(String(v).replace(',', '.'));
@@ -171,21 +171,16 @@ export const manageStyles = StyleSheet.create({
     fontFamily: typography.fontFamily.sans,
     fontSize: typography.size.sm,
     color: colors.textMuted,
-    lineHeight: 20,
+    lineHeight: typography.lineHeight.sm,
   },
   card: {
-    backgroundColor: colors.pearl,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGoldSoft,
-    marginBottom: spacing.lg,
+    ...cardStyle,
     gap: spacing.sm,
   },
   cardTitle: {
     fontFamily: typography.fontFamily.sansBold,
     fontSize: typography.size.md,
-    color: colors.cacao,
+    color: colors.cacao, textAlign: 'center', lineHeight: typography.lineHeight.md,
   },
   form: {
     gap: spacing.md,
@@ -254,7 +249,7 @@ export const manageStyles = StyleSheet.create({
     borderColor: colors.borderGoldSoft,
   },
   existingThumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  thumbPlaceholderText: { fontFamily: typography.fontFamily.sans, fontSize: 10, color: colors.textMuted, textAlign: 'center' },
+  thumbPlaceholderText: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xxs, lineHeight: typography.lineHeight.xxs, color: colors.textMuted, textAlign: 'center' },
   existingName: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
   existingMeta: { fontFamily: typography.fontFamily.sansMedium, fontSize: typography.size.sm, color: colors.gold },
   existingMetaSmall: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textMuted },
@@ -291,6 +286,6 @@ export const manageStyles = StyleSheet.create({
     backgroundColor: colors.nude,
   },
   slotToggleTitle: { fontFamily: typography.fontFamily.sansBold, fontSize: typography.size.sm, color: colors.cacao },
-  slotToggleMeta: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textMuted, lineHeight: 18 },
+  slotToggleMeta: { fontFamily: typography.fontFamily.sans, fontSize: typography.size.xs, color: colors.textMuted, lineHeight: typography.lineHeight.xs },
   slotToggleBtn: { minHeight: 36, paddingVertical: 6, paddingHorizontal: 10 },
 });
