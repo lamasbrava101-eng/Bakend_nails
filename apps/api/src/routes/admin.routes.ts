@@ -8,6 +8,8 @@ import { studioConfigController } from '../controllers/studioConfig.controller.j
 import { cancelAppointmentSchema, appointmentLogSchema } from '../validators/appointment.validators.js';
 import { studioConfigSchema } from '../validators/studioConfig.validators.js';
 import { createInventorySchema, updateInventorySchema } from '../validators/inventory.validators.js';
+import { createStaffSchema } from '../validators/staff.validators.js';
+import { staffService } from '../services/staff.service.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('ADMIN'));
@@ -30,5 +32,21 @@ router.get('/inventory', inventoryController.list);
 router.post('/inventory', validate(createInventorySchema), inventoryController.create);
 router.put('/inventory/:id', validate(updateInventorySchema), inventoryController.update);
 router.delete('/inventory/:id', inventoryController.delete);
+
+// Equipo: manicuristas con cuenta (ver y crear). Nunca devuelve la contraseña.
+router.get('/staff', async (_req, res, next) => {
+  try {
+    res.status(200).json({ data: await staffService.listManicurists() });
+  } catch (e) {
+    next(e);
+  }
+});
+router.post('/staff', validate(createStaffSchema), async (req, res, next) => {
+  try {
+    res.status(201).json({ data: await staffService.createManicurist(req.body) });
+  } catch (e) {
+    next(e);
+  }
+});
 
 export default router;

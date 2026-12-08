@@ -82,6 +82,15 @@ export const usersRepo = {
     return rows.map(toRecord);
   },
 
+  /** Usuarias vigentes de un rol, de la más nueva a la más antigua (Equipo). */
+  async listByRole(role: Role): Promise<UserRecord[]> {
+    const rows = await getPrisma().user.findMany({
+      where: { role, deletedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map(toRecord);
+  },
+
   async updatePassword(id: string, password: string): Promise<UserRecord | null> {
     if (!isUuid(id)) return null;
     const passwordHash = await bcrypt.hash(password, env.bcryptRounds);

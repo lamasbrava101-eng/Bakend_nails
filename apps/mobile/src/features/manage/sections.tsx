@@ -4,6 +4,7 @@ import { LengthsEditor } from '@/features/catalog/CatalogExtrasEditor';
 import { ServicesSection } from './ServicesSection';
 import { EffectsSection } from './EffectsSection';
 import { BlockedSection, HoursSection, LocationSection, PaymentSection, TextsSection, WebShiftsSection } from './ConfigSections';
+import { TeamSection } from '@/features/team/TeamSection';
 
 export interface ManageSection {
   key: string;
@@ -77,6 +78,13 @@ export const MANAGE_SECTIONS: ManageSection[] = [
     description: 'Nombre, bienvenida, avisos, contacto y WhatsApp de recordatorios.',
     icon: 'text',
     Component: TextsSection,
+  },
+  {
+    key: 'team',
+    title: 'Equipo',
+    description: 'Manicuristas con cuenta y crear la cuenta de una nueva.',
+    icon: 'users',
+    Component: TeamSection,
   },
 ];
 
