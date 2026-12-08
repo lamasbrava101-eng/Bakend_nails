@@ -43,6 +43,7 @@ model User {
   completedAppointments Appointment[]        @relation("AppointmentCompletedBy")
   notifications         AppointmentNotification[]
   pushTokens            PushToken[]
+  financeEntries        FinanceEntry[]       @relation("FinanceEntryCreatedBy")
 
   @@map("users")
 }
@@ -143,6 +144,7 @@ model CatalogService {
 
   appointments     Appointment[]
   appointmentItems AppointmentItem[]
+  financeEntries   FinanceEntry[]
 
   @@map("catalog_services")
 }
@@ -366,6 +368,34 @@ model AppointmentLog {
 }
 
 // ───────────────────────── Inventario ─────────────────────────
+
+/// Finanzas (solo ADMIN): registros manuales. WALK_IN = clienta sin cita (suma a ingresos, NO es una cita
+/// ni ocupa turno); EXPENSE = egreso con categoría. Las citas COMPLETED suman a ingresos desde ppointments.
+/// CHECKs en la migración: kind, categoría solo y siempre en EXPENSE, amount > 0, largos de textos.
+model FinanceEntry {
+  id          String          @id @default(uuid()) @db.Uuid
+  /// WALK_IN | EXPENSE
+  kind        String
+  /// Solo EXPENSE: PURCHASE | INVESTMENT | FIXED | OTHER
+  category    String?
+  amount      Decimal         @db.Decimal(10, 2)
+  /// Día del estudio (America/Guayaquil), sin hora.
+  entryDate   DateTime        @map("entry_date") @db.Date
+  clientName  String?         @map("client_name")
+  serviceId   String?         @map("service_id") @db.Uuid
+  service     CatalogService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  /// Copia del nombre del servicio: el historial no cambia si el catálogo se edita o se borra.
+  serviceName String?         @map("service_name")
+  note        String?
+  createdById String?         @map("created_by") @db.Uuid
+  createdBy   User?           @relation("FinanceEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime?       @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([entryDate])
+  @@map("finance_entries")
+}
 
 model InventoryItem {
   id                String    @id @default(uuid()) @db.Uuid

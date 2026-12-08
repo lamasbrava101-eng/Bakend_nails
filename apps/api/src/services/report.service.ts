@@ -32,13 +32,13 @@ export interface CashReport {
   appointments: { total: number; byStatus: Record<AppointmentStatus, number> };
 }
 
-function isRealDate(s: string): boolean {
+export function isRealDate(s: string): boolean {
   if (!DATE_RE.test(s)) return false;
   const d = new Date(`${s}T00:00:00.000Z`);
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; // rechaza 2027-02-30
 }
 
-function addDays(dateStr: string, days: number): string {
+export function addDays(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);

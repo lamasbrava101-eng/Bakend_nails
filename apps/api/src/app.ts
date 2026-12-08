@@ -9,6 +9,7 @@ import appointmentRoutes from './routes/appointment.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import inventoryRoutes from './routes/inventory.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
+import financeRoutes from './routes/finance.routes.js';
 import { studioConfigController } from './controllers/studioConfig.controller.js';
 import { catalogController } from './controllers/catalog.controller.js';
 import { adminClientsController } from './controllers/adminClients.controller.js';
@@ -93,6 +94,7 @@ export function createApp() {
   api.use('/admin', adminRoutes);
   api.use('/inventory', inventoryRoutes);
   api.use('/reports', reportsRoutes);
+  api.use('/finance', financeRoutes);
   app.use('/api/v1', api);
 
   app.use(errorHandler);

@@ -105,7 +105,7 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
     - Clienta con sesión: la cita es suya; un `clientId` ajeno → 403.
     - Staff: puede indicarlo y debe existir (422 si no).
   - **Clientes:** la web (`BookingModal`) envía el token al subir el comprobante; el panel web muestra la imagen firmada. La app móvil no cambió: reserva siempre con sesión.
-- **P6: resumen de caja** (`GET /reports/cash`, `src/services/report.service.ts`, ruta `reports.routes.ts`; solo ADMIN):
+- **P6: resumen de caja** (la pestaña ahora es "Finanzas", ver "Finanzas" más abajo; `GET /reports/cash`, `src/services/report.service.ts`, ruta `reports.routes.ts`; solo ADMIN):
   - `deposits` = Σ `deposit_amount` de CONFIRMED + COMPLETED (el depósito copiado al reservar: cambiar el depósito no altera meses pasados). `completedServices` = Σ `price_total` de COMPLETED. Además, la cantidad de citas por estado.
   - **Rango:** `from`/`to` son días de America/Guayaquil (sin horario de verano): `[localDayStartUtc(from), localDayStartUtc(to + 1 día))`. Cada cita cuenta por su `start_at`. Sin parámetros = mes en curso hasta hoy. Máximo 366 días; fechas inválidas, `from > to`, uno solo o parámetro repetido → 422.
   - Una sola consulta `groupBy(status)`: Postgres suma cada estado en `numeric` y el servicio junta CONFIRMED + COMPLETED con `Prisma.Decimal`. Recién al final se pasa a `number`, redondeado a 2 decimales.
@@ -195,7 +195,38 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
   - `approve`/`reject` llaman a `notifyAppointmentReview` (`src/services/clientNotification.service.ts`), que nunca lanza: guarda el aviso y envía el push con `fetch` a `https://exp.host/--/api/v2/push/send` (`src/notifications/expoPush.ts`, timeout de 5 s y `EXPO_ACCESS_TOKEN` opcional). `DeviceNotRegistered` desactiva el token y el log no lleva tokens ni datos personales. Las citas sin `clientId` no generan aviso.
   - En pruebas el push nunca sale a la red: `setPushFetch` con un fetch falso, y `resetData()` lo vuelve a null.
   - Un token que se registra con otra cuenta pasa a la cuenta actual.
-- Estado de las pruebas (2026-12-06, fase 4.7): 152/152. Tras el arreglo de subida de fotos eran 147. En la fase 4.6 eran 145. En la fase 4.5 eran 144 y en la fase 4, 138. Tras P7 (2026-12-02): `npm test` daba 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+- **Finanzas (2026-12-07; reemplaza la pestaña "Resumen"; migraciones `finance_entries` y `finance_entries_category_not_null`):**
+  - Tabla `finance_entries` (con RLS):
+    - `kind`: WALK_IN (clienta sin cita) o EXPENSE (egreso).
+    - `category`: PURCHASE, INVESTMENT, FIXED u OTHER. Obligatoria en EXPENSE y NULL en WALK_IN.
+    - `amount`: Decimal(10,2), mayor que 0.
+    - `entry_date`: DATE, día del estudio.
+    - `client_name`, `note` (máximo 300), `created_by`.
+    - `service_id` (FK con SET NULL) y `service_name` copiado.
+    - `deleted_at`: borrado lógico.
+    - Las reglas también van como CHECK en la BD.
+  - **Ojo en SQL:** `NULL IN (...)` da NULL, y un CHECK que da NULL deja pasar la fila. Por eso la segunda migración exige `category IS NOT NULL` en EXPENSE (lo detectó la prueba de CHECK).
+  - **Rutas, solo ADMIN** (`finance.routes.ts`; sin sesión 401, otros roles 403):
+    - `GET /finance?from=&to=`: usa el mismo `resolveRange` que `/reports/cash`; sin parámetros = mes en curso.
+    - `POST /finance`.
+    - `PATCH /finance/:id`: parcial; `null` borra los campos opcionales; `kind` no se cambia.
+    - `DELETE /finance/:id`: lógico.
+    - Un id raro, inexistente o borrado → 404.
+  - **Resumen** (`finance.service.ts`, sumas con `Prisma.Decimal`):
+    - Ingresos = Σ `price_total` de las COMPLETED (por `start_at` en Guayaquil) + Σ WALK_IN (por `entry_date`).
+    - Egresos con subtotal por categoría, y balance.
+    - `pendingDeposits` = Σ `deposit_amount` de las CONFIRMED. No suma a ingresos.
+    - Listas `incomeItems` (citas y "sin cita"; estas traen `entry` para editarlas) y `expenseItems`.
+  - Una clienta sin cita NO crea una cita ni ocupa un turno. Su monto se guarda tal cual (la app lo prellena con `/quote`).
+  - El inventario sigue aparte y no se suma solo.
+  - `/reports/cash` no cambió. `report.service.ts` ahora exporta `addDays` e `isRealDate`.
+  - **App** (`src/features/finance`: `FinanceScreen`, `FinanceEntryModal` con RHF + Zod, `api.ts`):
+    - La ruta `(manicurist)/(tabs)/reports.tsx` solo monta la pantalla.
+    - La pestaña se llama "Finanzas" (ícono `wallet`, solo ADMIN).
+    - Abajo, "Citas del mes" por estado sale de `/reports/cash` del mismo mes.
+    - El modal se monta con una `key` por apertura, en vez de limpiar el formulario con `useEffect` (el lint lo prohíbe).
+  - Pruebas: `tests/db/finance.db.test.ts` (10).
+- Estado de las pruebas (2026-12-07, Finanzas): 170/170 (~95 s). Antes de Finanzas eran 160. El 2026-12-06 (fase 4.7) eran 152/152. Tras el arreglo de subida de fotos eran 147. En la fase 4.6 eran 145. En la fase 4.5 eran 144 y en la fase 4, 138. Tras P7 (2026-12-02): `npm test` daba 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
 - `npm run lint` (tras P7): limpio. En P7 se borró la variable `holder` sin usar de `voucherOcr.ts` (era el único error). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - `npx expo lint` en mobile: 18 problemas tras las fases 4, 4.5 y 4.6 (2026-12-06), todos anteriores. El 2026-12-03 eran 42 (12 errores, 30 advertencias). Los 3 `import/namespace` de `appointmentNotifications.ts` desaparecieron al cargar `expo-notifications` bajo demanda.
 - **Expo Go:** `expo-notifications` se carga solo fuera de Expo Go (`getNotifications()` en `src/lib/appointmentNotifications.ts`): importarlo en Expo Go rompía con "Cannot find native module ExpoApplication". En Expo Go no hay recordatorios locales; en APK sí. La app no registra tokens push (los recordatorios del servidor van por correo/WhatsApp). `react-dom` fijado en `19.3.0` (igual que `react`) para que `npx expo install` no choque.

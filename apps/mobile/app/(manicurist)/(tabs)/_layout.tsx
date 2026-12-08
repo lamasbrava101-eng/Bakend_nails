@@ -96,11 +96,11 @@ export default function ManicuristTabsLayout() {
       <Tabs.Screen
         name="reports"
         options={{
-          title: 'Resumen',
-          // P6: solo la administradora ve el resumen de ingresos
+          title: 'Finanzas',
+          // Finanzas (antes Resumen): solo la administradora
           href: isAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => <TabIcon name="chart" focused={focused} />,
-          tabBarLabel: ({ focused }) => <TabLabel label="Resumen" focused={focused} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="wallet" focused={focused} />,
+          tabBarLabel: ({ focused }) => <TabLabel label="Finanzas" focused={focused} />,
         }}
       />
     </Tabs>
