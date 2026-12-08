@@ -159,63 +159,69 @@ function LengthRow({ length, onSaved }: { length: NailLength; onSaved: () => Pro
   );
 }
 
-/* ───────────── Contenedor ───────────── */
+/* ───────────── Listas (cada una en su pantalla de Gestión) ───────────── */
 
-export function CatalogExtrasEditor() {
+/** Refresca también las listas que ven las clientas y la agenda. */
+function useInvalidateCatalog() {
   const queryClient = useQueryClient();
-
-  const effectsQuery = useQuery({ queryKey: ['catalog', 'effects', 'manage'], queryFn: () => getAllEffects() });
-  const lengthsQuery = useQuery({ queryKey: ['catalog', 'lengths', 'manage'], queryFn: () => getAllLengths() });
-
-  // Refresca también las listas que ven las clientas y la agenda
-  const invalidate = async () => {
+  return async () => {
     await queryClient.invalidateQueries({ queryKey: ['catalog'] });
   };
+}
 
+/** Efectos y adicionales existentes: editar el precio o desactivar. */
+export function EffectsListEditor() {
+  const invalidate = useInvalidateCatalog();
+  const effectsQuery = useQuery({ queryKey: ['catalog', 'effects', 'manage'], queryFn: () => getAllEffects() });
   const effects = effectsQuery.data ?? [];
-  const lengths = [...(lengthsQuery.data ?? [])].sort((a, b) => 'SMLXL'.indexOf(a.code) - 'SMLXL'.indexOf(b.code));
 
   return (
-    <>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Efectos y adicionales existentes</Text>
-        <Text style={styles.helper}>Edita el precio o desactiva los que ya no ofreces (no se borran de citas anteriores). Solo cambian el precio, no la duración.</Text>
-        {effectsQuery.isLoading ? (
-          <Text style={styles.helper}>Cargando…</Text>
-        ) : effectsQuery.isError ? (
-          <Button title="Reintentar" variant="secondary" onPress={() => void effectsQuery.refetch()} />
-        ) : effects.length === 0 ? (
-          <Text style={styles.helper}>No hay efectos registrados.</Text>
-        ) : (
-          <View style={{ gap: spacing.md }}>
-            {effects.map((e) => (
-              <EffectRow key={e.id} effect={e} onSaved={invalidate} />
-            ))}
-          </View>
-        )}
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Largos de uña</Text>
-        <Text style={styles.helper}>Precio que se suma al servicio según el largo elegido por la clienta. La duración la define cada servicio.</Text>
-        {lengthsQuery.isLoading ? (
-          <Text style={styles.helper}>Cargando…</Text>
-        ) : lengthsQuery.isError ? (
-          <Button title="Reintentar" variant="secondary" onPress={() => void lengthsQuery.refetch()} />
-        ) : lengths.length === 0 ? (
-          <Text style={styles.helper}>No hay largos registrados.</Text>
-        ) : (
-          <View style={{ gap: spacing.md }}>
-            {lengths.map((l) => (
-              <LengthRow key={l.id} length={l} onSaved={invalidate} />
-            ))}
-          </View>
-        )}
-      </View>
-    </>
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Efectos y adicionales existentes</Text>
+      <Text style={styles.helper}>Edita el precio o desactiva los que ya no ofreces (no se borran de citas anteriores). Solo cambian el precio, no la duración.</Text>
+      {effectsQuery.isLoading ? (
+        <Text style={styles.helper}>Cargando…</Text>
+      ) : effectsQuery.isError ? (
+        <Button title="Reintentar" variant="secondary" onPress={() => void effectsQuery.refetch()} />
+      ) : effects.length === 0 ? (
+        <Text style={styles.helper}>No hay efectos registrados.</Text>
+      ) : (
+        <View style={{ gap: spacing.md }}>
+          {effects.map((e) => (
+            <EffectRow key={e.id} effect={e} onSaved={invalidate} />
+          ))}
+        </View>
+      )}
+    </View>
   );
 }
 
+/** Largos de uña: precio que se suma según el largo. */
+export function LengthsEditor() {
+  const invalidate = useInvalidateCatalog();
+  const lengthsQuery = useQuery({ queryKey: ['catalog', 'lengths', 'manage'], queryFn: () => getAllLengths() });
+  const lengths = [...(lengthsQuery.data ?? [])].sort((a, b) => 'SMLXL'.indexOf(a.code) - 'SMLXL'.indexOf(b.code));
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Largos de uña</Text>
+      <Text style={styles.helper}>Precio que se suma al servicio según el largo elegido por la clienta. La duración la define cada servicio.</Text>
+      {lengthsQuery.isLoading ? (
+        <Text style={styles.helper}>Cargando…</Text>
+      ) : lengthsQuery.isError ? (
+        <Button title="Reintentar" variant="secondary" onPress={() => void lengthsQuery.refetch()} />
+      ) : lengths.length === 0 ? (
+        <Text style={styles.helper}>No hay largos registrados.</Text>
+      ) : (
+        <View style={{ gap: spacing.md }}>
+          {lengths.map((l) => (
+            <LengthRow key={l.id} length={l} onSaved={invalidate} />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.pearl,
