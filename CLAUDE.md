@@ -225,8 +225,14 @@ Tokens solo en `expo-secure-store` (`src/auth/storage.ts`); refresh token enviad
     - La pestaña se llama "Finanzas" (ícono `wallet`, solo ADMIN).
     - Abajo, "Citas del mes" por estado sale de `/reports/cash` del mismo mes.
     - El modal se monta con una `key` por apertura, en vez de limpiar el formulario con `useEffect` (el lint lo prohíbe).
-  - Pruebas: `tests/db/finance.db.test.ts` (10).
-- Estado de las pruebas (2026-12-07, Finanzas): 170/170 (~95 s). Antes de Finanzas eran 160. El 2026-12-06 (fase 4.7) eran 152/152. Tras el arreglo de subida de fotos eran 147. En la fase 4.6 eran 145. En la fase 4.5 eran 144 y en la fase 4, 138. Tras P7 (2026-12-02): `npm test` daba 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
+  - **Detalle de egresos (2026-12-08, migración `finance_expense_details`):**
+    - Columnas `item_name` (qué se compró o en qué se invirtió, 1 a 120), `quantity` (entero de 1 a 100000) y `store_name` (máximo 120).
+    - Son solo de EXPENSE: un CHECK exige que en WALK_IN queden NULL, y la API responde 422.
+    - `itemName` es obligatorio al crear un egreso. En PATCH no acepta `null` (sí se puede cambiar); `quantity` y `storeName` aceptan `null`.
+    - Los egresos guardados antes quedan con `item_name` NULL: se listan, suman y editan igual, y la app muestra su categoría en lugar de lo comprado.
+    - App: "¿Qué compraste?" (o "¿En qué invertiste?" si es Inversión) es obligatorio; "Cantidad" y "Dónde lo compraste" son opcionales. La fila muestra lo comprado (× cantidad), debajo categoría · fecha · lugar · nota.
+  - Pruebas: `tests/db/finance.db.test.ts` (14).
+- Estado de las pruebas (2026-12-08, detalle de egresos): 174/174 (~97 s). Con Finanzas (2026-12-07) eran 170; antes, 160. El 2026-12-06 (fase 4.7) eran 152/152. Tras el arreglo de subida de fotos eran 147. En la fase 4.6 eran 145. En la fase 4.5 eran 144 y en la fase 4, 138. Tras P7 (2026-12-02): `npm test` daba 122/122 (~70 s). Tras P5 eran 114 y tras P4, 97. La prueba de concurrencia RN-04 de `m2-booking.contract.test.ts` ya es `it(...)`: 1 cita y 19 × 409 (antes de P4 se creaban 20 de 20).
 - `npm run lint` (tras P7): limpio. En P7 se borró la variable `holder` sin usar de `voucherOcr.ts` (era el único error). Los 8 `any` de la configuración se movieron a `src/domain/studioConfig.ts` con `eslint-disable`; no se corrigieron.
 - `npx expo lint` en mobile: 18 problemas tras las fases 4, 4.5 y 4.6 (2026-12-06), todos anteriores. El 2026-12-03 eran 42 (12 errores, 30 advertencias). Los 3 `import/namespace` de `appointmentNotifications.ts` desaparecieron al cargar `expo-notifications` bajo demanda.
 - **Expo Go:** `expo-notifications` se carga solo fuera de Expo Go (`getNotifications()` en `src/lib/appointmentNotifications.ts`): importarlo en Expo Go rompía con "Cannot find native module ExpoApplication". En Expo Go no hay recordatorios locales; en APK sí. La app no registra tokens push (los recordatorios del servidor van por correo/WhatsApp). `react-dom` fijado en `19.3.0` (igual que `react`) para que `npx expo install` no choque.

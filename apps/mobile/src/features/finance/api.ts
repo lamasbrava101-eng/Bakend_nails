@@ -24,6 +24,10 @@ export interface FinanceEntry {
   clientName: string | null;
   serviceId: string | null;
   serviceName: string | null;
+  /** Solo egresos: qué se compró o en qué se invirtió. null en egresos guardados antes de este campo. */
+  itemName: string | null;
+  quantity: number | null;
+  storeName: string | null;
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -55,7 +59,16 @@ export interface FinanceSummary {
 
 export type CreateFinancePayload =
   | { kind: 'WALK_IN'; amount: number; date: string; clientName?: string; serviceId?: string; note?: string }
-  | { kind: 'EXPENSE'; amount: number; date: string; category: ExpenseCategory; note?: string };
+  | {
+      kind: 'EXPENSE';
+      amount: number;
+      date: string;
+      category: ExpenseCategory;
+      itemName: string;
+      quantity?: number;
+      storeName?: string;
+      note?: string;
+    };
 
 export type UpdateFinancePayload = Partial<{
   amount: number;
@@ -63,6 +76,9 @@ export type UpdateFinancePayload = Partial<{
   category: ExpenseCategory;
   clientName: string | null;
   serviceId: string | null;
+  itemName: string;
+  quantity: number | null;
+  storeName: string | null;
   note: string | null;
 }>;
 

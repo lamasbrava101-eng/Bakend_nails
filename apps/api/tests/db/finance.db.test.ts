@@ -58,7 +58,7 @@ describe('Finanzas: /finance', () => {
       clientName: 'Lucía', serviceId: svc.id, serviceName: svc.name, note: 'Llegó sin cita',
     });
 
-    const exp = await create({ kind: 'EXPENSE', amount: 12, date: '2027-01-11', category: 'PURCHASE', note: 'Esmaltes' });
+    const exp = await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 12, date: '2027-01-11', category: 'PURCHASE', note: 'Esmaltes' });
     expect(exp.status).toBe(201);
     expect(exp.body.data).toMatchObject({ kind: 'EXPENSE', category: 'PURCHASE', amount: 12, clientName: null, serviceId: null });
 
@@ -91,16 +91,16 @@ describe('Finanzas: /finance', () => {
   it('validaciones → 422', async () => {
     const svcId = (await db().catalogService.findFirstOrThrow({ where: { deletedAt: null } })).id;
     const bad: object[] = [
-      { kind: 'EXPENSE', amount: 0, date: '2027-01-10', category: 'OTHER' }, // monto 0
-      { kind: 'EXPENSE', amount: -5, date: '2027-01-10', category: 'OTHER' }, // negativo
-      { kind: 'EXPENSE', amount: 1.234, date: '2027-01-10', category: 'OTHER' }, // 3 decimales
-      { kind: 'EXPENSE', amount: '10', date: '2027-01-10', category: 'OTHER' }, // texto
-      { kind: 'EXPENSE', amount: 10, date: '2027-01-10', category: 'COMIDA' }, // categoría inválida
-      { kind: 'EXPENSE', amount: 10, date: '2027-01-10' }, // egreso sin categoría
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 0, date: '2027-01-10', category: 'OTHER' }, // monto 0
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: -5, date: '2027-01-10', category: 'OTHER' }, // negativo
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 1.234, date: '2027-01-10', category: 'OTHER' }, // 3 decimales
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: '10', date: '2027-01-10', category: 'OTHER' }, // texto
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, date: '2027-01-10', category: 'COMIDA' }, // categoría inválida
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, date: '2027-01-10' }, // egreso sin categoría
       { kind: 'WALK_IN', amount: 10, date: '2027-01-10', category: 'OTHER' }, // sin cita con categoría
-      { kind: 'EXPENSE', amount: 10, date: '2027-02-30', category: 'OTHER' }, // fecha inexistente
-      { kind: 'EXPENSE', amount: 10, date: '10/01/2027', category: 'OTHER' }, // formato
-      { kind: 'EXPENSE', amount: 10, category: 'OTHER' }, // sin fecha
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, date: '2027-02-30', category: 'OTHER' }, // fecha inexistente
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, date: '10/01/2027', category: 'OTHER' }, // formato
+      { kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, category: 'OTHER' }, // sin fecha
       { kind: 'INCOME', amount: 10, date: '2027-01-10' }, // tipo inválido
       { kind: 'WALK_IN', amount: 10, date: '2027-01-10', serviceId: 'no-uuid' }, // servicio no UUID
       { kind: 'WALK_IN', amount: 10, date: '2027-01-10', note: 'x'.repeat(301) }, // nota larga
@@ -115,7 +115,7 @@ describe('Finanzas: /finance', () => {
     expect(await db().financeEntry.count()).toBe(0);
 
     const walk = (await create({ kind: 'WALK_IN', amount: 10, date: '2027-01-10', serviceId: svcId })).body.data;
-    const exp = (await create({ kind: 'EXPENSE', amount: 10, date: '2027-01-10', category: 'FIXED' })).body.data;
+    const exp = (await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, date: '2027-01-10', category: 'FIXED' })).body.data;
     const patch = (id: string, body: object) => request(app).patch(`${API}/finance/${id}`).set(auth()).send(body);
     expect((await patch(walk.id, { category: 'OTHER' })).status).toBe(422); // sin cita no lleva categoría
     expect((await patch(exp.id, { clientName: 'Ana' })).status).toBe(422); // egreso no lleva clienta
@@ -157,10 +157,10 @@ describe('Finanzas: /finance', () => {
     await seedAppt('2027-01-10T15:00:00Z', 'PENDING_PAYMENT', 99, 5); // nada
     await seedAppt('2027-02-02T15:00:00Z', 'COMPLETED', 99, 5); // otro mes
     await create({ kind: 'WALK_IN', amount: 15, date: '2027-01-12', clientName: 'Rosa' });
-    await create({ kind: 'EXPENSE', amount: 10, date: '2027-01-03', category: 'PURCHASE' });
-    await create({ kind: 'EXPENSE', amount: 40, date: '2027-01-15', category: 'FIXED' });
-    await create({ kind: 'EXPENSE', amount: 2, date: '2027-01-31', category: 'PURCHASE' });
-    await create({ kind: 'EXPENSE', amount: 500, date: '2027-02-01', category: 'INVESTMENT' }); // otro mes
+    await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 10, date: '2027-01-03', category: 'PURCHASE' });
+    await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 40, date: '2027-01-15', category: 'FIXED' });
+    await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 2, date: '2027-01-31', category: 'PURCHASE' });
+    await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 500, date: '2027-02-01', category: 'INVESTMENT' }); // otro mes
 
     const res = await summary('?from=2027-01-01&to=2027-01-31');
     expect(res.status).toBe(200);
@@ -181,8 +181,8 @@ describe('Finanzas: /finance', () => {
   it('balance con decimales exactos (0.10 + 0.20 − 0.30 = 0)', async () => {
     await seedAppt('2027-03-01T15:00:00Z', 'COMPLETED', 0.1);
     await create({ kind: 'WALK_IN', amount: 0.2, date: '2027-03-02' });
-    await create({ kind: 'EXPENSE', amount: 0.3, date: '2027-03-03', category: 'OTHER' });
-    await create({ kind: 'EXPENSE', amount: 0.01, date: '2027-03-03', category: 'OTHER' });
+    await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 0.3, date: '2027-03-03', category: 'OTHER' });
+    await create({ kind: 'EXPENSE', itemName: 'Esmalte', amount: 0.01, date: '2027-03-03', category: 'OTHER' });
     const d = (await summary('?from=2027-03-01&to=2027-03-31')).body.data;
     expect(d.income.total).toBe(0.3);
     expect(d.expenses.total).toBe(0.31);
@@ -209,5 +209,82 @@ describe('Finanzas: /finance', () => {
     const d = (await summary('')).body.data;
     expect(d.from.slice(8)).toBe('01');
     expect(d.income.total).toBe(0);
+  });
+
+  describe('egresos: qué se compró, cantidad y dónde', () => {
+    it('se guardan, se editan y salen en el resumen', async () => {
+      const r = await create({
+        kind: 'EXPENSE', amount: 24, date: '2027-01-10', category: 'PURCHASE',
+        itemName: '  Esmalte semipermanente rosa ', quantity: 3, storeName: 'Distribuidora Belleza',
+      });
+      expect(r.status).toBe(201);
+      expect(r.body.data).toMatchObject({ itemName: 'Esmalte semipermanente rosa', quantity: 3, storeName: 'Distribuidora Belleza' });
+
+      // Sin cantidad ni lugar: quedan en null
+      const inv = (await create({ kind: 'EXPENSE', amount: 80, date: '2027-01-11', category: 'INVESTMENT', itemName: 'Lámpara UV' })).body.data;
+      expect(inv).toMatchObject({ itemName: 'Lámpara UV', quantity: null, storeName: null });
+
+      const ed = await request(app).patch(`${API}/finance/${r.body.data.id}`).set(auth()).send({ itemName: 'Esmalte nude', quantity: null, storeName: '' });
+      expect(ed.status).toBe(200);
+      expect(ed.body.data).toMatchObject({ itemName: 'Esmalte nude', quantity: null, storeName: null, amount: 24 });
+
+      const items = (await summary('?from=2027-01-01&to=2027-01-31')).body.data.expenseItems;
+      expect(items.map((e: { itemName: string }) => e.itemName)).toEqual(['Esmalte nude', 'Lámpara UV']);
+    });
+
+    it('egreso nuevo sin "qué compraste", cantidad inválida o datos en una clienta sin cita → 422', async () => {
+      const base = { kind: 'EXPENSE', amount: 10, date: '2027-01-10', category: 'OTHER' };
+      const bad: object[] = [
+        base, // sin itemName
+        { ...base, itemName: '   ' },
+        { ...base, itemName: 'x'.repeat(121) },
+        { ...base, itemName: 'Limas', quantity: 0 },
+        { ...base, itemName: 'Limas', quantity: 1.5 },
+        { ...base, itemName: 'Limas', quantity: '3' },
+        { ...base, itemName: 'Limas', storeName: 'x'.repeat(121) },
+        { kind: 'WALK_IN', amount: 10, date: '2027-01-10', itemName: 'Limas' },
+        { kind: 'WALK_IN', amount: 10, date: '2027-01-10', quantity: 2 },
+        { kind: 'WALK_IN', amount: 10, date: '2027-01-10', storeName: 'Tienda' },
+      ];
+      for (const body of bad) {
+        const res = await create(body);
+        expect(res.status, JSON.stringify(body)).toBe(422);
+      }
+      const walk = (await create({ kind: 'WALK_IN', amount: 10, date: '2027-01-10' })).body.data;
+      const exp = (await create({ ...base, itemName: 'Limas' })).body.data;
+      const patch = (id: string, body: object) => request(app).patch(`${API}/finance/${id}`).set(auth()).send(body);
+      expect((await patch(walk.id, { itemName: 'Limas' })).status).toBe(422);
+      expect((await patch(walk.id, { quantity: 2 })).status).toBe(422);
+      expect((await patch(exp.id, { itemName: null })).status).toBe(422); // no se puede borrar
+      expect((await patch(exp.id, { itemName: '' })).status).toBe(422);
+    });
+
+    it('egresos guardados antes (sin itemName) siguen funcionando: se listan, suman y se editan', async () => {
+      // Fila "vieja", como las creadas antes de esta migración
+      const old = await db().financeEntry.create({
+        data: { kind: 'EXPENSE', category: 'FIXED', amount: 50, entryDate: new Date('2027-01-05T00:00:00Z') },
+      });
+      const d = (await summary('?from=2027-01-01&to=2027-01-31')).body.data;
+      expect(d.expenses.total).toBe(50);
+      expect(d.expenseItems[0]).toMatchObject({ id: old.id, itemName: null, quantity: null, storeName: null, category: 'FIXED' });
+      // Se puede editar sin tocar itemName, y también completarlo
+      expect((await request(app).patch(`${API}/finance/${old.id}`).set(auth()).send({ amount: 55 })).status).toBe(200);
+      const done = await request(app).patch(`${API}/finance/${old.id}`).set(auth()).send({ itemName: 'Arriendo de diciembre' });
+      expect(done.body.data).toMatchObject({ itemName: 'Arriendo de diciembre', amount: 55 });
+    });
+
+    it('la BD rechaza datos de egreso en una clienta sin cita y cantidades inválidas (CHECK)', async () => {
+      const base = { amount: 10, entryDate: new Date('2027-01-10T00:00:00Z') };
+      const bad = [
+        { ...base, kind: 'WALK_IN', itemName: 'Limas' },
+        { ...base, kind: 'WALK_IN', quantity: 1 },
+        { ...base, kind: 'WALK_IN', storeName: 'Tienda' },
+        { ...base, kind: 'EXPENSE', category: 'OTHER', quantity: 0 },
+        { ...base, kind: 'EXPENSE', category: 'OTHER', itemName: '' },
+      ];
+      for (const data of bad) {
+        await expect(db().financeEntry.create({ data }), JSON.stringify(data)).rejects.toThrow();
+      }
+    });
   });
 });

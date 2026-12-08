@@ -386,6 +386,12 @@ model FinanceEntry {
   service     CatalogService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   /// Copia del nombre del servicio: el historial no cambia si el catálogo se edita o se borra.
   serviceName String?         @map("service_name")
+  /// Solo EXPENSE: qué se compró o en qué se invirtió. Obligatorio en egresos nuevos; los viejos pueden no tenerlo.
+  itemName    String?         @map("item_name")
+  /// Solo EXPENSE, opcional: cantidad entera (> 0).
+  quantity    Int?
+  /// Solo EXPENSE, opcional: dónde se compró.
+  storeName   String?         @map("store_name")
   note        String?
   createdById String?         @map("created_by") @db.Uuid
   createdBy   User?           @relation("FinanceEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)

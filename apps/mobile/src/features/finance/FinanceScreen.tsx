@@ -235,11 +235,15 @@ export function FinanceScreen() {
                   style={({ pressed }) => [styles.item, pressed && styles.pressed]}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.itemTitle} numberOfLines={1}>
-                      {e.category ? CATEGORY_LABEL[e.category] : 'Egreso'}
+                    {/* Primero lo que se compró; los egresos guardados antes no lo tienen y muestran la categoría */}
+                    <Text style={styles.itemTitle} numberOfLines={2}>
+                      {e.itemName ?? (e.category ? CATEGORY_LABEL[e.category] : 'Egreso')}
+                      {e.quantity ? ` × ${e.quantity}` : ''}
                     </Text>
                     <Text style={styles.itemMeta} numberOfLines={2}>
+                      {e.itemName && e.category ? `${CATEGORY_LABEL[e.category]} · ` : ''}
                       {shortDate(e.date)}
+                      {e.storeName ? ` · ${e.storeName}` : ''}
                       {e.note ? ` · ${e.note}` : ''}
                     </Text>
                   </View>

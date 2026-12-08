@@ -37,11 +37,24 @@ const schema = z
     category: z.enum(['PURCHASE', 'INVESTMENT', 'FIXED', 'OTHER']).optional(),
     clientName: z.string().trim().max(120, 'Máximo 120 caracteres'),
     serviceId: z.string().optional(),
+    itemName: z.string().trim().max(120, 'Máximo 120 caracteres'),
+    quantity: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 100000), 'Escribe un número entero, por ejemplo 3'),
+    storeName: z.string().trim().max(120, 'Máximo 120 caracteres'),
     note: z.string().trim().max(300, 'Máximo 300 caracteres'),
   })
   .superRefine((v, ctx) => {
     if (v.kind === 'EXPENSE' && !v.category) {
       ctx.addIssue({ code: 'custom', path: ['category'], message: 'Elige una categoría' });
+    }
+    if (v.kind === 'EXPENSE' && !v.itemName.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['itemName'],
+        message: v.category === 'INVESTMENT' ? 'Escribe en qué invertiste' : 'Escribe qué compraste',
+      });
     }
   });
 
@@ -65,6 +78,9 @@ function defaults(kind: FinanceKind, entry?: FinanceEntry | null): FormValues {
     category: entry?.category ?? undefined,
     clientName: entry?.clientName ?? '',
     serviceId: entry?.serviceId ?? undefined,
+    itemName: entry?.itemName ?? '',
+    quantity: entry?.quantity != null ? String(entry.quantity) : '',
+    storeName: entry?.storeName ?? '',
     note: entry?.note ?? '',
   };
 }
@@ -103,7 +119,15 @@ export function FinanceEntryModal({ visible, kind, entry, onClose }: Props) {
           entry.id,
           isWalkIn
             ? { amount, date: v.date, clientName: v.clientName.trim() || null, serviceId: v.serviceId ?? null, note: note || null }
-            : { amount, date: v.date, category: v.category as ExpenseCategory, note: note || null },
+            : {
+                amount,
+                date: v.date,
+                category: v.category as ExpenseCategory,
+                itemName: v.itemName.trim(),
+                quantity: v.quantity ? Number(v.quantity) : null,
+                storeName: v.storeName.trim() || null,
+                note: note || null,
+              },
         );
       }
       return createFinanceEntry(
@@ -116,7 +140,16 @@ export function FinanceEntryModal({ visible, kind, entry, onClose }: Props) {
               ...(v.serviceId ? { serviceId: v.serviceId } : {}),
               ...(note ? { note } : {}),
             }
-          : { kind: 'EXPENSE', amount, date: v.date, category: v.category as ExpenseCategory, ...(note ? { note } : {}) },
+          : {
+              kind: 'EXPENSE',
+              amount,
+              date: v.date,
+              category: v.category as ExpenseCategory,
+              itemName: v.itemName.trim(),
+              ...(v.quantity ? { quantity: Number(v.quantity) } : {}),
+              ...(v.storeName.trim() ? { storeName: v.storeName.trim() } : {}),
+              ...(note ? { note } : {}),
+            },
       );
     },
     onSuccess: async () => {
@@ -236,6 +269,57 @@ export function FinanceEntryModal({ visible, kind, entry, onClose }: Props) {
                   })}
                 </View>
                 {!!formState.errors.category && <Text style={styles.error}>{formState.errors.category.message}</Text>}
+                <Controller
+                  control={control}
+                  name="itemName"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <Input
+                      label={selectedCategory === 'INVESTMENT' ? '¿En qué invertiste? *' : '¿Qué compraste? *'}
+                      placeholder={selectedCategory === 'INVESTMENT' ? 'Ej. Lámpara UV' : 'Ej. Esmalte semipermanente rosa'}
+                      maxLength={120}
+                      value={value}
+                      onBlur={onBlur}
+                      onChangeText={onChange}
+                      error={formState.errors.itemName?.message}
+                    />
+                  )}
+                />
+                <Text style={styles.helper}>Ejemplos: «Esmalte semipermanente rosa», «Lámpara UV», «Arriendo de diciembre».</Text>
+                <View style={styles.actions}>
+                  <View style={{ flex: 1 }}>
+                    <Controller
+                      control={control}
+                      name="quantity"
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <Input
+                          label="Cantidad (opcional)"
+                          keyboardType="number-pad"
+                          placeholder="Ej. 3"
+                          value={value}
+                          onBlur={onBlur}
+                          onChangeText={onChange}
+                          error={formState.errors.quantity?.message}
+                        />
+                      )}
+                    />
+                  </View>
+                  <View style={{ flex: 2 }}>
+                    <Controller
+                      control={control}
+                      name="storeName"
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <Input
+                          label="Dónde lo compraste (opcional)"
+                          maxLength={120}
+                          value={value}
+                          onBlur={onBlur}
+                          onChangeText={onChange}
+                          error={formState.errors.storeName?.message}
+                        />
+                      )}
+                    />
+                  </View>
+                </View>
               </>
             )}
 

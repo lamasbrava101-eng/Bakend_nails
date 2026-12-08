@@ -15,6 +15,14 @@ const amount = z
 const date = z.string().refine(isRealDate, 'Usa una fecha real con formato YYYY-MM-DD');
 const note = z.string().trim().max(300, 'La nota admite 300 caracteres');
 const clientName = z.string().trim().max(120, 'El nombre admite 120 caracteres');
+/** Egresos: qué se compró o en qué se invirtió (obligatorio en los nuevos). */
+const itemName = z.string().trim().min(1, 'Escribe qué compraste o en qué invertiste').max(120, 'Máximo 120 caracteres');
+const quantity = z
+  .number({ invalid_type_error: 'La cantidad debe ser un número' })
+  .int('La cantidad debe ser un número entero')
+  .min(1, 'La cantidad debe ser mayor que 0')
+  .max(100_000, 'Cantidad demasiado grande');
+const storeName = z.string().trim().max(120, 'Máximo 120 caracteres');
 
 export const createFinanceEntrySchema = z.discriminatedUnion('kind', [
   z
@@ -33,6 +41,9 @@ export const createFinanceEntrySchema = z.discriminatedUnion('kind', [
       amount,
       date,
       category: z.enum(EXPENSE_CATEGORIES),
+      itemName,
+      quantity: quantity.optional(),
+      storeName: storeName.optional(),
       note: note.optional(),
     })
     .strict(),
@@ -51,6 +62,10 @@ export const updateFinanceEntrySchema = z
     category: z.enum(EXPENSE_CATEGORIES).optional(),
     clientName: clientName.nullable().optional(),
     serviceId: z.string().uuid('Servicio inválido').nullable().optional(),
+    // Solo egresos. itemName no se puede borrar (null); cantidad y lugar sí.
+    itemName: itemName.optional(),
+    quantity: quantity.nullable().optional(),
+    storeName: storeName.nullable().optional(),
     note: note.nullable().optional(),
   })
   .strict()

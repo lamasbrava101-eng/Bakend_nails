@@ -18,6 +18,10 @@ export interface FinanceEntryRecord {
   clientName: string | null;
   serviceId: string | null;
   serviceName: string | null;
+  /** Solo egresos: qué se compró (null en egresos anteriores a este campo). */
+  itemName: string | null;
+  quantity: number | null;
+  storeName: string | null;
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -41,6 +45,9 @@ export function toFinanceRecord(e: FinanceEntry): FinanceEntryRecord {
     clientName: e.clientName,
     serviceId: e.serviceId,
     serviceName: e.serviceName,
+    itemName: e.itemName,
+    quantity: e.quantity,
+    storeName: e.storeName,
     note: e.note,
     createdAt: iso(e.createdAt),
     updatedAt: iso(e.updatedAt),

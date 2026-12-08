@@ -160,7 +160,13 @@ export const financeService = {
             clientName: emptyToNull(input.clientName),
             ...(await serviceFields(input.serviceId ?? null)),
           })
-        : await financeRepo.create({ ...common, category: input.category });
+        : await financeRepo.create({
+            ...common,
+            category: input.category,
+            itemName: input.itemName.trim(),
+            quantity: input.quantity ?? null,
+            storeName: emptyToNull(input.storeName),
+          });
     return toFinanceRecord(row);
   },
 
@@ -171,6 +177,12 @@ export const financeService = {
     if (current.kind === 'WALK_IN' && patch.category !== undefined) {
       throw new AppError('VALIDATION_ERROR', 422, 'Una clienta sin cita no lleva categoría');
     }
+    if (
+      current.kind === 'WALK_IN' &&
+      (patch.itemName !== undefined || patch.quantity !== undefined || patch.storeName !== undefined)
+    ) {
+      throw new AppError('VALIDATION_ERROR', 422, 'Una clienta sin cita no lleva qué se compró, cantidad ni lugar');
+    }
     if (current.kind === 'EXPENSE' && (patch.clientName !== undefined || patch.serviceId !== undefined)) {
       throw new AppError('VALIDATION_ERROR', 422, 'Un egreso no lleva clienta ni servicio');
     }
@@ -179,6 +191,9 @@ export const financeService = {
       ...(patch.date !== undefined ? { entryDate: dateToDb(patch.date) } : {}),
       ...(patch.category !== undefined ? { category: patch.category } : {}),
       ...(patch.clientName !== undefined ? { clientName: emptyToNull(patch.clientName) } : {}),
+      ...(patch.itemName !== undefined ? { itemName: patch.itemName.trim() } : {}),
+      ...(patch.quantity !== undefined ? { quantity: patch.quantity } : {}),
+      ...(patch.storeName !== undefined ? { storeName: emptyToNull(patch.storeName) } : {}),
       ...(patch.note !== undefined ? { note: emptyToNull(patch.note) } : {}),
       ...(await serviceFields(patch.serviceId)),
     };
